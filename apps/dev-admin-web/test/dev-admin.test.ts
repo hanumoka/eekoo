@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
 import { library, serveLibrary } from "../dev-library.ts";
-import { buildCliInvocation, createChatMiddleware, parseCliJson, threadFile } from "../dev-chat.ts";
+import { buildCliInvocation, createChatMiddleware, parseCliJson, parseStreamLine, threadFile } from "../dev-chat.ts";
+import { createGitMiddleware } from "../dev-git.ts";
 import { extractInlineSkill, loadCapabilities, parseFrontmatter } from "../dev-chat-capabilities.ts";
 import { domains, endpoints, planningSections, sections, sectionIndex, subsections } from "../src/dev-admin/model.ts";
 
@@ -201,4 +202,28 @@ test("채팅 기능 목록은 zm-docs·eekoo·에이전트별 스킬과 CLI 옵�
   assert.ok(codex.args.includes("resume"));
   assert.ok(codex.args.includes("-m") && codex.args.includes("gpt-6.3-astra"));
   assert.ok(codex.args.includes("model_reasoning_effort=high"));
+
+  assert.equal(parseStreamLine("agy", '{"event":"step_update","step_update":{"step_type":"agent_response","text_delta":"안녕"}}')?.delta, "안녕");
+  assert.equal(parseStreamLine("claude", '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"반가워"}}}')?.delta, "반가워");
+  assert.equal(parseStreamLine("codex", '{"type":"item.started","item":{"type":"reasoning"}}')?.status, "추론 중…");
+});
+
+test("로컬 Git 미들웨어는 경로 이탈을 차단하고 diff와 상태 조회를 제공한다", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "eekoo-git-test-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const mw = createGitMiddleware(dir, dir);
+  const server = createServer((req, res) => mw(req, res, () => res.writeHead(404).end()));
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { server.close(); });
+  const addr = server.address();
+  assert.ok(addr && typeof addr !== "string");
+  const base = "http://127.0.0.1:" + addr.port + "/dev-admin/git";
+  const headers = { "X-ZM-View": "dev-admin" };
+
+  assert.equal((await fetch(base + "/status")).status, 403);
+  const stRes = await fetch(base + "/status", { headers });
+  assert.equal(stRes.status, 200);
+  const st = await stRes.json();
+  assert.equal(st.repos.length, 2);
+  assert.equal((await fetch(base + "/diff?repo=zm-docs&path=../secret.txt", { headers })).status, 400);
 });

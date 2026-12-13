@@ -212,6 +212,13 @@ export function parseCliJson(engine: ChatEngine, stdout: string): { text: string
     if (!line.startsWith("{") || !line.endsWith("}")) continue;
     try {
       const obj = JSON.parse(line) as Record<string, unknown>;
+      if (engine === "agy" && obj.event === "result" && obj.result && typeof obj.result === "object") {
+        const r = obj.result as Record<string, unknown>;
+        const text = typeof r.response === "string" ? r.response.trim() : "";
+        const sessionId = typeof r.conversation_id === "string" ? r.conversation_id : undefined;
+        const isError = r.status !== "SUCCESS";
+        return { text: text || "(응답 내용이 비어 있습니다.)", sessionId, isError };
+      }
       if (engine === "agy" && ("response" in obj || "conversation_id" in obj)) {
         const text = typeof obj.response === "string" ? obj.response.trim() : "";
         const sessionId = typeof obj.conversation_id === "string" ? obj.conversation_id : undefined;
@@ -227,6 +234,93 @@ export function parseCliJson(engine: ChatEngine, stdout: string): { text: string
     } catch { /* try previous line */ }
   }
   return { text: stdout.trim() || "(AI 응답을 해석하지 못했습니다.)", isError: true };
+}
+
+export type StreamChunk = {
+  sessionId?: string;
+  delta?: string;
+  status?: string;
+  finalText?: string;
+  isError?: boolean;
+};
+
+export function parseStreamLine(engine: ChatEngine, rawLine: string): StreamChunk | null {
+  const line = rawLine.trim();
+  if (!line.startsWith("{") || !line.endsWith("}")) return null;
+  let obj: Record<string, unknown>;
+  try {
+    obj = JSON.parse(line) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (engine === "agy") {
+    if (obj.event === "init" && typeof obj.conversation_id === "string") {
+      return { sessionId: obj.conversation_id, status: "세션 초기화 완료" };
+    }
+    if (obj.event === "step_update" && obj.step_update && typeof obj.step_update === "object") {
+      const su = obj.step_update as Record<string, unknown>;
+      if (typeof su.text_delta === "string" && su.text_delta.length > 0) {
+        return { delta: su.text_delta };
+      }
+      const st = typeof su.step_type === "string" ? su.step_type : "";
+      if (st && !["user_input", "system_message", "agent_response"].includes(st)) {
+        return { status: `단계 실행: ${st}` };
+      }
+    }
+    if (obj.event === "result" && obj.result && typeof obj.result === "object") {
+      const r = obj.result as Record<string, unknown>;
+      return {
+        sessionId: typeof r.conversation_id === "string" ? r.conversation_id : undefined,
+        finalText: typeof r.response === "string" ? r.response.trim() : undefined,
+        isError: r.status !== "SUCCESS",
+      };
+    }
+    return null;
+  }
+  if (engine === "claude") {
+    if (obj.type === "system" && obj.subtype === "hook_started" && typeof obj.hook_name === "string") {
+      return { status: `훅 실행: ${obj.hook_name}` };
+    }
+    if (obj.type === "stream_event" && obj.event && typeof obj.event === "object") {
+      const ev = obj.event as Record<string, unknown>;
+      if (ev.type === "content_block_delta" && ev.delta && typeof ev.delta === "object") {
+        const d = ev.delta as Record<string, unknown>;
+        if (d.type === "text_delta" && typeof d.text === "string") return { delta: d.text };
+      }
+      if (ev.type === "content_block_start" && ev.content_block && typeof ev.content_block === "object") {
+        const cb = ev.content_block as Record<string, unknown>;
+        if (cb.type === "tool_use" && typeof cb.name === "string") return { status: `도구 실행: ${cb.name}` };
+      }
+    }
+    if (obj.type === "result") {
+      return {
+        sessionId: typeof obj.session_id === "string" ? obj.session_id : undefined,
+        finalText: typeof obj.result === "string" ? obj.result.trim() : undefined,
+        isError: obj.is_error === true,
+      };
+    }
+    return null;
+  }
+  if (engine === "codex") {
+    if (obj.type === "thread.started" && typeof obj.thread_id === "string") {
+      return { sessionId: obj.thread_id, status: "Codex 세션 시작" };
+    }
+    if (obj.type === "item.started" && obj.item && typeof obj.item === "object") {
+      const item = obj.item as Record<string, unknown>;
+      if (item.type === "command_execution") return { status: "명령 실행 중…" };
+      if (item.type === "reasoning") return { status: "추론 중…" };
+    }
+    if (obj.type === "item.completed" && obj.item && typeof obj.item === "object") {
+      const item = obj.item as Record<string, unknown>;
+      if (item.type === "file_change") return { status: "파일 변경 반영됨" };
+      if (item.type === "agent_message" && typeof item.text === "string") {
+        if (item.phase === "commentary") return { status: item.text.slice(0, 90) };
+        return { delta: item.text, finalText: item.text.trim() };
+      }
+    }
+    return null;
+  }
+  return null;
 }
 
 function killTree(child: ChildProcess): void {
@@ -252,6 +346,7 @@ export type CliRunOptions = {
   model?: string;
   effort?: string;
   agent?: string;
+  streaming?: boolean;
 };
 
 export function buildCliInvocation(
@@ -270,7 +365,7 @@ export function buildCliInvocation(
 
   const args = engine === "agy"
     ? [
-        "--output-format", "json",
+        "--output-format", opts.streaming ? "stream-json" : "json",
         "--mode", mode === "apply" ? "accept-edits" : "plan",
         "--print-timeout", mode === "apply" ? "240s" : "150s",
         "--add-dir", repo,
@@ -283,7 +378,8 @@ export function buildCliInvocation(
     : engine === "claude"
       ? [
           "-p",
-          "--output-format", "json",
+          "--output-format", opts.streaming ? "stream-json" : "json",
+          ...(opts.streaming ? ["--verbose", "--include-partial-messages"] : []),
           "--permission-mode", mode === "apply" ? "acceptEdits" : "plan",
           ...(mode === "apply" ? ["--allowedTools", "Read,Edit,Write,Grep,Glob,Skill,Bash(python *),PowerShell(python *)"] : []),
           ...(opts.model ? ["--model", opts.model] : []),
@@ -324,6 +420,7 @@ async function runCli(
   sessionId: string | undefined,
   key: string,
   opts: CliRunOptions = {},
+  onChunk?: (chunk: StreamChunk) => void,
 ): Promise<{ text: string; sessionId?: string; isError?: boolean; durationMs: number }> {
   const start = Date.now();
   const { command, args } = buildCliInvocation(engine, mode, prompt, repo, sessionId, opts);
@@ -337,7 +434,24 @@ async function runCli(
     active = { child, key, engine, mode, cancelled: false };
     let stdout = "";
     let stderr = "";
-    child.stdout.on("data", d => { stdout += d.toString("utf8"); });
+    let lineBuf = "";
+    let streamedText = "";
+    let streamedSession = sessionId;
+    child.stdout.on("data", d => {
+      const piece = d.toString("utf8");
+      stdout += piece;
+      if (!onChunk) return;
+      lineBuf += piece;
+      const parts = lineBuf.split(/\r?\n/);
+      lineBuf = parts.pop() ?? "";
+      for (const ln of parts) {
+        const ch = parseStreamLine(engine, ln);
+        if (!ch) continue;
+        if (ch.sessionId) streamedSession = ch.sessionId;
+        if (ch.delta) streamedText += ch.delta;
+        onChunk(ch);
+      }
+    });
     child.stderr.on("data", d => { stderr += d.toString("utf8"); });
     const timer = setTimeout(() => {
       if (active?.child === child) active.cancelled = true;
@@ -351,6 +465,14 @@ async function runCli(
     });
     child.on("close", code => {
       clearTimeout(timer);
+      if (onChunk && lineBuf.trim()) {
+        const ch = parseStreamLine(engine, lineBuf);
+        if (ch) {
+          if (ch.sessionId) streamedSession = ch.sessionId;
+          if (ch.delta) streamedText += ch.delta;
+          onChunk(ch);
+        }
+      }
       const wasCancelled = active?.child === child && active.cancelled;
       if (active?.child === child) active = null;
       const durationMs = Date.now() - start;
@@ -359,12 +481,16 @@ async function runCli(
         return;
       }
       const parsed = parseCliJson(engine, stdout);
-      if (code !== 0 && parsed.isError) {
-        const detail = (stderr || stdout).trim().slice(0, 500);
-        resolve({ text: detail || `${engine} 종료 코드 ${code}`, sessionId: parsed.sessionId, isError: true, durationMs });
+      if (parsed.isError && streamedText.trim() && code === 0) {
+        resolve({ text: streamedText.trim(), sessionId: parsed.sessionId ?? streamedSession, isError: false, durationMs });
         return;
       }
-      resolve({ ...parsed, durationMs });
+      if (code !== 0 && parsed.isError) {
+        const detail = (stderr || stdout).trim().slice(0, 500);
+        resolve({ text: detail || `${engine} 종료 코드 ${code}`, sessionId: parsed.sessionId ?? streamedSession, isError: true, durationMs });
+        return;
+      }
+      resolve({ ...parsed, sessionId: parsed.sessionId ?? streamedSession, durationMs });
     });
   });
 }
@@ -491,12 +617,34 @@ export function createChatMiddleware(dir = storeDir, hub = hubRoot(project), rep
         thread.updatedAt = now;
         await saveThread(dir, thread);
 
+        const wantsStream = (req.headers.accept ?? "").includes("text/event-stream");
+        const writeSse = (event: string, data: unknown) => {
+          if (!wantsStream || res.writableEnded) return;
+          res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        };
+        if (wantsStream) {
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+          res.setHeader("Cache-Control", "no-cache, no-transform");
+          res.setHeader("Connection", "keep-alive");
+          res.setHeader("X-Content-Type-Options", "nosniff");
+          res.flushHeaders?.();
+          writeSse("status", { text: `${input.engine} 시작 중…` });
+        }
+
         const beforeDirty = new Set([...gitDirtyFiles(hub, "zm-docs/"), ...gitDirtyFiles(repo, "eekoo/")]);
         const prevSession = thread.sessions[input.engine];
         const prompt = buildPrompt(input, cleanPrompt, Boolean(prevSession), skill, agent);
-        const reply = await runCli(input.engine, effectiveMode, prompt, hub, repo, prevSession, input.key, {
-          model, effort, agent: agent?.name,
-        });
+        const reply = await runCli(
+          input.engine, effectiveMode, prompt, hub, repo, prevSession, input.key,
+          { model, effort, agent: agent?.name, streaming: wantsStream },
+          wantsStream
+            ? ch => {
+                if (ch.status) writeSse("status", { text: ch.status });
+                if (ch.delta) writeSse("delta", { text: ch.delta });
+              }
+            : undefined,
+        );
         const afterDirtyList = [...gitDirtyFiles(hub, "zm-docs/"), ...gitDirtyFiles(repo, "eekoo/")];
         const changedFiles = effectiveMode === "apply"
           ? afterDirtyList.filter(f => !beforeDirty.has(f) || f.startsWith("zm-docs/docs/projects/eekoo/") || f.startsWith("zm-docs/docs/governance/decisions/") || f.startsWith("eekoo/docs/"))
@@ -517,7 +665,12 @@ export function createChatMiddleware(dir = storeDir, hub = hubRoot(project), rep
         thread.messages.push(assistantMsg);
         thread.updatedAt = assistantMsg.createdAt;
         await saveThread(dir, thread);
-        sendJson(res, 200, { thread, message: assistantMsg, changedFiles, dirtyFiles: afterDirtyList });
+        if (wantsStream) {
+          writeSse("done", { thread, message: assistantMsg, changedFiles, dirtyFiles: afterDirtyList });
+          res.end();
+        } else {
+          sendJson(res, 200, { thread, message: assistantMsg, changedFiles, dirtyFiles: afterDirtyList });
+        }
         return;
       }
       sendJson(res, 404, { error: "지원하지 않는 경로입니다." });

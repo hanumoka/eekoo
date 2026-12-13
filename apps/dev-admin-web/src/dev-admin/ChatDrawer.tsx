@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
   IconAdjustmentsHorizontal, IconCheck, IconEdit, IconFileDiff, IconMessageCircle,
-  IconPlayerStop, IconRobot, IconSend2, IconSparkles, IconTrash, IconX,
+  IconPlayerStop, IconRobot, IconSend2, IconSparkles, IconTerminal2, IconTrash, IconX,
 } from "@tabler/icons-react";
 import { ChatSettingsPanel, SkillPicker, type ChatCapabilities, type SkillItem } from "./ChatControls";
 import { Reader } from "./Documents";
 import type { Source } from "./model";
+import { TerminalPane } from "./TerminalPane";
 import "./chat.css";
 
 export type ChatEngine = "agy" | "claude" | "codex";
@@ -88,8 +89,12 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
   onSummaryChange: () => void;
 }) {
   const [thread, setThread] = useState<ChatThread | null>(null);
+  const [drawerTab, setDrawerTab] = useState<"chat" | "terminal">("chat");
+  const [termMounted, setTermMounted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [streamingText, setStreamingText] = useState("");
+  const [streamingStatus, setStreamingStatus] = useState("");
   const [clearing, setClearing] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -172,11 +177,12 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
-  }, [thread?.messages.length, sending]);
+  }, [thread?.messages.length, sending, streamingText]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (drawerTab === "terminal") return;
       if (skillPopOpen) {
         setShowSkills(false);
         if (slashMatch) setInput("");
@@ -185,9 +191,9 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
       onClose();
     };
     window.addEventListener("keydown", onKey);
-    boxRef.current?.focus();
+    if (drawerTab === "chat") boxRef.current?.focus();
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, target.key, skillPopOpen, slashMatch]);
+  }, [onClose, target.key, skillPopOpen, slashMatch, drawerTab]);
 
   async function send(text: string) {
     const trimmed = text.trim();
@@ -195,6 +201,8 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
     if (!prompt || sending) return;
     const effectiveMode: ChatMode = selectedAgent ? "ask" : mode;
     setSending(true);
+    setStreamingText("");
+    setStreamingStatus("");
     setError("");
     setConfirmClear(false);
     setShowSkills(false);
@@ -212,7 +220,7 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
     try {
       const res = await fetch("/dev-admin/chat/send", {
         method: "POST",
-        headers: { ...HEADERS, "Content-Type": "application/json" },
+        headers: { ...HEADERS, "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({
           key: target.key,
           title: target.title,
@@ -228,15 +236,51 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
           ...(curEffort ? { effort: curEffort } : {}),
         }),
       });
-      const data = await res.json() as { thread?: ChatThread; changedFiles?: string[]; error?: string };
-      if (!res.ok) throw new Error(data.error ?? "응답 요청에 실패했습니다.");
-      if (data.thread) setThread(data.thread);
+      const ct = res.headers.get("content-type") ?? "";
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({})) as { error?: string };
+        throw new Error(data.error ?? "응답 요청에 실패했습니다.");
+      }
+      if (ct.includes("text/event-stream") && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = "";
+        let doneData: { thread?: ChatThread; changedFiles?: string[]; error?: string } | null = null;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const frames = buf.split("\n\n");
+          buf = frames.pop() ?? "";
+          for (const frame of frames) {
+            const evLine = frame.split("\n").find(l => l.startsWith("event:"))?.slice(6).trim();
+            const dataLine = frame.split("\n").filter(l => l.startsWith("data:")).map(l => l.slice(5).trim()).join("\n");
+            if (!dataLine) continue;
+            const payload = JSON.parse(dataLine) as Record<string, unknown>;
+            if (evLine === "status" && typeof payload.text === "string") {
+              setStreamingStatus(payload.text);
+            } else if (evLine === "delta" && typeof payload.text === "string") {
+              setStreamingText(prev => prev + payload.text);
+            } else if (evLine === "done") {
+              doneData = payload as { thread?: ChatThread; changedFiles?: string[]; error?: string };
+            } else if (evLine === "error" && typeof payload.error === "string") {
+              throw new Error(payload.error);
+            }
+          }
+        }
+        if (doneData?.thread) setThread(doneData.thread);
+      } else {
+        const data = await res.json() as { thread?: ChatThread; changedFiles?: string[]; error?: string };
+        if (data.thread) setThread(data.thread);
+      }
       onSummaryChange();
       if (effectiveMode === "apply") onApplied();
     } catch (err) {
       setError(err instanceof Error ? err.message : "요청 처리에 실패했습니다.");
     } finally {
       setSending(false);
+      setStreamingText("");
+      setStreamingStatus("");
     }
   }
 
@@ -273,15 +317,22 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
   const activeSkillObj = caps?.skills.find(s => s.name === selectedSkill);
   const availableSkillCount = caps?.skills.filter(s => s.engines.includes(engine)).length ?? 0;
   const hasCustomOpts = Boolean(curModel || curEffort || selectedAgent);
-  return <aside className="dv-chat" aria-label="단락별 AI 대화">
+  return <aside className={"dv-chat" + (drawerTab === "terminal" ? " is-terminal" : "")} aria-label="단락별 AI 대화 및 내장 터미널">
     <header className="dv-chat-head">
       <div className="dv-chat-title">
-        <div className="dv-chat-eyebrow"><IconMessageCircle size={15} />AI 대화</div>
+        <div className="dv-chat-mode-tabs" role="tablist" aria-label="작업 패널 전환">
+          <button type="button" role="tab" aria-selected={drawerTab === "chat"} onClick={() => setDrawerTab("chat")}>
+            <IconMessageCircle size={14} />AI 대화
+          </button>
+          <button type="button" role="tab" aria-selected={drawerTab === "terminal"} onClick={() => { setTermMounted(true); setDrawerTab("terminal"); }}>
+            <IconTerminal2 size={14} />터미널
+          </button>
+        </div>
         <h2>{target.title}</h2>
         {target.docPath && <small className="dv-mono">{target.docPath}</small>}
       </div>
       <div className="dv-chat-actions">
-        <button
+        {drawerTab === "chat" && <button
           type="button"
           className="dv-chat-clear-btn"
           onClick={() => setConfirmClear(v => !v)}
@@ -290,10 +341,16 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
           title="대화 기록과 연결된 AI 세션을 비웁니다"
         >
           <IconTrash size={14} /><span>대화 비우기</span>
-        </button>
-        <button type="button" className="dv-chat-icon-btn" onClick={onClose} title="닫기 (Esc)" aria-label="채팅 닫기"><IconX size={18} /></button>
+        </button>}
+        <button type="button" className="dv-chat-icon-btn" onClick={onClose} title="닫기" aria-label="패널 닫기"><IconX size={18} /></button>
       </div>
     </header>
+
+    {termMounted && <div className="dv-term-wrap" hidden={drawerTab !== "terminal"}>
+      <TerminalPane target={target} />
+    </div>}
+
+    {drawerTab === "chat" && <>
 
     <div className="dv-chat-bar">
       <div className="dv-seg" role="group" aria-label="AI 엔진 선택">
@@ -371,8 +428,19 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
           </div>
         </div>}
       </article>)}
+      {sending && streamingText && <article className="dv-msg is-assistant is-streaming">
+        <div className="dv-msg-meta">
+          <span>{ENGINE_LABEL[engine]}</span>
+          <em>실시간 응답</em>
+          <small>{elapsed}초</small>
+        </div>
+        <div className="dv-msg-body"><Reader body={streamingText} docs={docs} /></div>
+      </article>}
       {sending && <div className="dv-chat-busy" role="status">
-        <span>{ENGINE_LABEL[engine]}{selectedSkill ? ` (/${selectedSkill})` : ""}가 {!selectedAgent && mode === "apply" ? "문서를 수정" : "답변을 준비"}하는 중… {elapsed}초</span>
+        <div className="dv-chat-busy-text">
+          <span>{ENGINE_LABEL[engine]}{selectedSkill ? ` (/${selectedSkill})` : ""}가 {!selectedAgent && mode === "apply" ? "문서를 수정" : "답변을 준비"}하는 중… {elapsed}초</span>
+          {streamingStatus && <small className="dv-stream-status">{streamingStatus}</small>}
+        </div>
         <button type="button" onClick={cancel}><IconPlayerStop size={14} />중단</button>
       </div>}
       {error && <p className="dv-chat-error" role="alert">{error}</p>}
@@ -442,5 +510,6 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
         </button>
       </div>
     </form>
+    </>}
   </aside>;
 }

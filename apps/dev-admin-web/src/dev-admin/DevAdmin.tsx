@@ -10,6 +10,7 @@ import { ApiBrowser, Documents, Decisions } from "./Documents";
 import { Planning } from "./Planning";
 import { Scenarios, SystemView } from "./Diagrams";
 import { ChatDrawer, type ChatSummary, type ChatTarget } from "./ChatDrawer";
+import { GitPanel } from "./GitPanel";
 import "./dev.css";
 
 const navigation = [
@@ -120,6 +121,7 @@ export default function DevAdmin() {
   const [drawer, setDrawer] = useState(false);
   const [lookupKey, setLookupKey] = useState(0);
   const [chatTarget, setChatTarget] = useState<ChatTarget | null>(null);
+  const [gitOpen, setGitOpen] = useState(false);
   const [chatCounts, setChatCounts] = useState<ChatSummary>({});
   const [dirtyFiles, setDirtyFiles] = useState<string[]>([]);
   const [chatRev, bumpChat] = useState(0);
@@ -130,7 +132,14 @@ export default function DevAdmin() {
       .then(info => {
         if (!alive || !info) return;
         if (info.threads) setChatCounts(info.threads);
-        if (info.dirtyFiles) setDirtyFiles(info.dirtyFiles);
+      })
+      .catch(() => {});
+    fetch("/dev-admin/git/status", { headers: { "X-ZM-View": "dev-admin" }, cache: "no-store" })
+      .then(res => res.ok ? res.json() as Promise<{ repos?: { id: string; files: { path: string }[] }[] }> : null)
+      .then(info => {
+        if (!alive || !info?.repos) return;
+        const all = info.repos.flatMap(r => r.files.map(f => `${r.id}/${f.path}`));
+        setDirtyFiles(all);
       })
       .catch(() => {});
     return () => { alive = false; };
@@ -218,9 +227,15 @@ export default function DevAdmin() {
         <button className="dv-search" onClick={() => setSearch(true)} aria-label="전체 문서 검색">
           <IconSearch size={17} /><span>문서 검색</span><kbd>Ctrl K</kbd>
         </button>
-        {dirtyFiles.length > 0 && <span className="dv-dirty-badge" title={dirtyFiles.join("\n")}>
-          <IconFileDiff size={14} />미커밋 변경 {dirtyFiles.length}건
-        </span>}
+        <button
+          type="button"
+          className={dirtyFiles.length > 0 ? "dv-dirty-badge" : "dv-git-top-btn"}
+          onClick={() => setGitOpen(true)}
+          title={dirtyFiles.length > 0 ? dirtyFiles.join("\n") : "zm-docs · eekoo Git 변경 확인 및 커밋"}
+        >
+          <IconFileDiff size={15} />
+          <span>{dirtyFiles.length > 0 ? `Git 변경 ${dirtyFiles.length}건` : "Git"}</span>
+        </button>
         <button type="button" className="dv-chat-btn is-primary" onClick={() => setChatTarget(chatTarget ?? {
           key: "page:" + item.id, title, docPath: item.id === "domains" ? "docs/projects/eekoo/architecture.md" : doc(item.id)?.path ?? "",
           sectionTitle: title, excerpt: "",
@@ -243,6 +258,7 @@ export default function DevAdmin() {
       </main>
     </div>
     {search && <Lookup docs={docs} close={() => setSearch(false)} onPick={() => { setLookupKey(v => v+1); setSearch(false); }} />}
+    {gitOpen && <GitPanel onClose={() => setGitOpen(false)} onCommitted={() => { reload(); bumpChat(v => v + 1); }} />}
     {chatTarget && <ChatDrawer
       target={chatTarget}
       docs={docs}

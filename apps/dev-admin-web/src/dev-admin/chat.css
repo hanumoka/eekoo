@@ -49,20 +49,38 @@
   flex-wrap: wrap;
 }
 .dv-subhead h3, .dv-paper-head h2, .dv-inspect-head h2 { margin: 0; }
-.dv-dirty-badge {
+.dv .dv-dirty-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
-  border-radius: 7px;
-  font-size: 12px;
-  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 660;
   color: #f7c77e;
   background: #2f281d;
-  border: 1px solid #59492e;
+  border: 1px solid #6b5735;
   white-space: nowrap;
   flex-shrink: 0;
+  cursor: pointer;
 }
+.dv .dv-dirty-badge:hover { background: #3d3324; border-color: #f7c77e; color: #ffe0ae; }
+.dv .dv-git-top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--dim);
+  background: #202129;
+  border: 1px solid #3b3c48;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.dv .dv-git-top-btn:hover { color: var(--ink); border-color: #5b5d70; background: #282934; }
 .dv-crumb { white-space: nowrap; flex-shrink: 0; }
 .dv.has-chat .dv-search { width: clamp(140px, 16vw, 210px); }
 .dv.has-chat .dv-sync { display: none; }
@@ -626,6 +644,34 @@
 .dv .dv-chat-send:hover { color: #16171c; filter: brightness(1.06); }
 .dv .dv-chat-send.is-apply { background: #f7c77e; }
 .dv .dv-chat-send:disabled { opacity: .45; cursor: default; }
+.dv-chat.is-terminal { width: min(640px, 100vw); }
+.dv-chat-mode-tabs {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--stroke);
+  gap: 3px;
+  margin-bottom: 8px;
+}
+.dv .dv-chat-mode-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--dim);
+  cursor: pointer;
+}
+.dv .dv-chat-mode-tabs button:hover { color: var(--ink); }
+.dv .dv-chat-mode-tabs button[aria-selected="true"] { background: #332e47; color: #ece6ff; }
+.dv-msg.is-streaming { border-color: #5a4f87; background: #211f2d; }
+.dv-chat-busy-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.dv-stream-status { font-size: 11.5px; color: #a9a1c7; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-term-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dv-term-wrap[hidden] { display: none; }
 @media (min-width: 1280px) {
   .dv.has-chat .dv-work { margin-right: 440px; }
 }
