@@ -87,7 +87,7 @@ export function Documents({ source, docs, selected, archiveStart, counts = {}, o
             docPath: source.path,
             sectionTitle: focused.title,
             excerpt: `## ${focused.title}\n${focused.text}`,
-          }} counts={counts} onOpen={onChat} label="이 절 대화" />
+          }} counts={counts} onOpen={onChat} label="AI 대화" />
         </div>
         <Reader body={focused.text} docs={docs} source={source} />
         <SourceLine source={source} />
@@ -125,7 +125,7 @@ export function Decisions({ docs, selected, counts = {}, onChat = () => {} }: {
             docPath: focused.path,
             sectionTitle: focused.title,
             excerpt: focused.body,
-          }} counts={counts} onOpen={onChat} label="이 결정 대화" />
+          }} counts={counts} onOpen={onChat} label="AI 대화" />
         </div>
         <Reader body={focused.body.replace(/^# [^\n]*\n/, "")} docs={docs} source={focused} />
         <SourceLine source={focused} />

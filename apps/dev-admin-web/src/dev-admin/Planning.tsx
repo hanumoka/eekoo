@@ -50,7 +50,7 @@ function Manifest({ page, counts = {}, onChat = () => {}, ...props }: Props & { 
     <header className="dv-vision">
       <div className="dv-paper-head">
         <h2><IconFlag size={17} />{page.title}</h2>
-        <ChatTrigger target={pageTarget} counts={counts} onOpen={onChat} label="이 절 대화" compact />
+        <ChatTrigger target={pageTarget} counts={counts} onOpen={onChat} label="AI 대화" />
       </div>
       <Reader {...props} body={lead} />
     </header>
@@ -84,7 +84,7 @@ function Journey({ page, counts = {}, onChat = () => {}, ...props }: Props & { p
     <div className="dv-kicker">기획 예시</div>
     <div className="dv-paper-head">
       <h2>{page.title}</h2>
-      <ChatTrigger target={pageTarget} counts={counts} onOpen={onChat} label="이 절 대화" />
+      <ChatTrigger target={pageTarget} counts={counts} onOpen={onChat} label="AI 대화" />
     </div>
     <Reader {...props} body={lead} />
     {parts.map(part => <section key={part.title} className="dv-journey">
@@ -108,7 +108,7 @@ function DraftPage({ page, counts = {}, onChat = () => {}, ...props }: Props & {
     <div className="dv-kicker">검토 초안</div>
     <div className="dv-paper-head">
       <h2>{page.title}</h2>
-      <ChatTrigger target={pageTarget} counts={counts} onOpen={onChat} label="이 절 대화" />
+      <ChatTrigger target={pageTarget} counts={counts} onOpen={onChat} label="AI 대화" />
     </div>
     {lead && <Reader {...props} body={lead} components={{ table: planningTable }} />}
     {parts.map(part => <section key={part.title}>

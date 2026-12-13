@@ -47,7 +47,7 @@ const STARTERS = [
   "이 내용을 더 구체적인 문장으로 초안 제안해 줘",
 ];
 
-export function ChatTrigger({ target, counts, onOpen, label = "대화", compact }: {
+export function ChatTrigger({ target, counts, onOpen, label = "AI 대화", compact }: {
   target: ChatTarget; counts: ChatSummary; onOpen: (t: ChatTarget) => void; label?: string; compact?: boolean;
 }) {
   const count = counts[target.key]?.count ?? 0;
@@ -174,7 +174,7 @@ export function ChatDrawer({ target, docs, onClose, onApplied, onSummaryChange }
   return <aside className="dv-chat" aria-label="단락별 AI 대화">
     <header className="dv-chat-head">
       <div className="dv-chat-title">
-        <div className="dv-chat-eyebrow"><IconMessageCircle size={15} />단락 대화</div>
+        <div className="dv-chat-eyebrow"><IconMessageCircle size={15} />AI 대화</div>
         <h2>{target.title}</h2>
         {target.docPath && <small className="dv-mono">{target.docPath}</small>}
       </div>

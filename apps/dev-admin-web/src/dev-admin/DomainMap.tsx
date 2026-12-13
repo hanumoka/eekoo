@@ -97,7 +97,7 @@ function Inspector({ item, items, links, counts, onChat }: {
       <div className="dv-eyebrow">{number(item.id)}<span />{groups[item.group]}</div>
       <div className="dv-inspect-head">
         <h2>{item.name}</h2>
-        <ChatTrigger target={target} counts={counts} onOpen={onChat} label="이 도메인 대화" />
+        <ChatTrigger target={target} counts={counts} onOpen={onChat} label="AI 대화" />
       </div>
       <p>{item.description}</p>
       <h3>주요 개념</h3>

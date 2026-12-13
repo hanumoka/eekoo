@@ -2,23 +2,36 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 11px;
-  border-radius: 7px;
-  border: 1px solid var(--stroke);
-  background: var(--tile);
-  color: var(--ink);
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #6b5fa3;
+  background: #302a46;
+  color: #efeaff;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 680;
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
 }
-.dv .dv-chat-btn:hover { border-color: var(--accent); color: var(--accent); background: #2b2938; }
-.dv .dv-chat-btn.is-compact { padding: 4px 9px; font-size: 12px; color: var(--dim); background: transparent; }
-.dv .dv-chat-btn.is-compact:hover { color: var(--accent); background: #262433; }
-.dv .dv-vision .dv-chat-btn { background: rgba(20, 21, 26, 0.82); border-color: rgba(246, 245, 250, 0.22); color: var(--ink); }
-.dv .dv-vision .dv-chat-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(28, 26, 40, 0.92); }
-.dv .dv-chat-btn.has-msg { border-color: #544b78; color: #d7cbff; background: #2b273c; }
+.dv .dv-chat-btn:hover { border-color: var(--accent); color: #16171c; background: var(--accent); }
+.dv .dv-chat-btn.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #16171c;
+  font-weight: 740;
+}
+.dv .dv-chat-btn.is-primary:hover { filter: brightness(1.06); color: #16171c; }
+.dv .dv-chat-btn.is-compact {
+  padding: 5px 11px;
+  font-size: 12.5px;
+  border-color: #5b508a;
+  background: #29243c;
+  color: #e4dcff;
+}
+.dv .dv-chat-btn.is-compact:hover { border-color: var(--accent); color: #16171c; background: var(--accent); }
+.dv .dv-vision .dv-chat-btn { background: rgba(34, 29, 52, 0.9); border-color: var(--accent); color: #f6f3ff; }
+.dv .dv-vision .dv-chat-btn:hover { border-color: var(--accent); color: #16171c; background: var(--accent); }
+.dv .dv-chat-btn.has-msg { border-color: var(--accent); color: #f6f3ff; background: #3b3358; }
 .dv .dv-chat-btn b {
   font: 700 11px/16px var(--mono);
   min-width: 16px;

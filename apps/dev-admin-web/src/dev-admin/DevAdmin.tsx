@@ -221,7 +221,7 @@ export default function DevAdmin() {
         {dirtyFiles.length > 0 && <span className="dv-dirty-badge" title={dirtyFiles.join("\n")}>
           <IconFileDiff size={14} />미커밋 변경 {dirtyFiles.length}건
         </span>}
-        <button type="button" className="dv-chat-btn" onClick={() => setChatTarget(chatTarget ?? {
+        <button type="button" className="dv-chat-btn is-primary" onClick={() => setChatTarget(chatTarget ?? {
           key: "page:" + item.id, title, docPath: item.id === "domains" ? "docs/projects/eekoo/architecture.md" : doc(item.id)?.path ?? "",
           sectionTitle: title, excerpt: "",
         })} title="현재 화면 대화 열기">
