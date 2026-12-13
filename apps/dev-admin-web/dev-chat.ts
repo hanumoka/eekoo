@@ -205,6 +205,7 @@ async function runCli(
         ...(mode === "apply" ? ["--allowedTools", "Read,Edit,Write,Grep,Glob"] : []),
         "--add-dir", repo,
         ...(sessionId ? ["--resume", sessionId] : []),
+        "--",
         prompt,
       ];
 
