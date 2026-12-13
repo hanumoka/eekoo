@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
 import { library, serveLibrary } from "../dev-library.ts";
-import { createChatMiddleware, parseCliJson, threadFile } from "../dev-chat.ts";
+import { buildCliInvocation, createChatMiddleware, parseCliJson, threadFile } from "../dev-chat.ts";
+import { extractInlineSkill, loadCapabilities, parseFrontmatter } from "../dev-chat-capabilities.ts";
 import { domains, endpoints, planningSections, sections, sectionIndex, subsections } from "../src/dev-admin/model.ts";
 
 test("도메인 이름과 분류는 설계 표에서 가져오고 이후 절의 표를 섞지 않는다", () => {
@@ -149,4 +150,55 @@ test("단락별 로컬 채팅 API는 동일 출처 헤더를 검사하고 agy·c
   assert.equal((await clearAllRes.json()).deleted, 1);
   const afterAll = await (await fetch(base + "/threads", { headers })).json();
   assert.deepEqual(afterAll.threads, {});
+});
+
+test("채팅 기능 목록은 zm-docs·eekoo·에이전트별 스킬과 CLI 옵션을 해석한다", async t => {
+  const root = await mkdtemp(join(tmpdir(), "eekoo-caps-test-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const hub = join(root, "hub");
+  const repo = join(root, "repo");
+  const home = join(root, "home");
+
+  await mkdir(join(hub, ".agents", "skills", "zm-specify"), { recursive: true });
+  await writeFile(join(hub, ".agents", "skills", "zm-specify", "SKILL.md"), "---\nname: zm-specify\ndescription: Clarify requirements\ndisable-model-invocation: true\n---\nbody\n");
+  await mkdir(join(repo, ".agents", "skills", "eekoo-web-design"), { recursive: true });
+  await writeFile(join(repo, ".agents", "skills", "eekoo-web-design", "SKILL.md"), "---\nname: eekoo-web-design\ndescription: >-\n  Eekoo UI design\n  skill\n---\nbody\n");
+  await mkdir(join(home, ".codex", "skills", "figma-use"), { recursive: true });
+  await writeFile(join(home, ".codex", "skills", "figma-use", "SKILL.md"), "---\nname: figma-use\ndescription: Codex figma skill\n---\nbody\n");
+  await mkdir(join(hub, ".claude", "agents"), { recursive: true });
+  await writeFile(join(hub, ".claude", "agents", "governance-reviewer.md"), "---\nname: governance-reviewer\ndescription: 거버넌스 검토\n---\nbody\n");
+  await mkdir(join(home, ".codex"), { recursive: true });
+  await writeFile(join(home, ".codex", "config.toml"), 'model = "gpt-6.3-astra"\nmodel_reasoning_effort = "persistent"\n');
+
+  const fm = parseFrontmatter("---\nname: sample\ndescription: >-\n  line one\n  line two\n---\n");
+  assert.equal(fm.description, "line one line two");
+
+  const caps = await loadCapabilities(hub, repo, home);
+  assert.equal(caps.skills.length, 3);
+  assert.equal(caps.skills[0]?.recommended, true);
+  assert.equal(caps.agents[0]?.name, "governance-reviewer");
+  assert.equal(caps.engines.codex.defaultModel, "gpt-6.3-astra");
+  assert.equal(caps.engines.codex.defaultEffort, "persistent");
+
+  const parsedCodex = extractInlineSkill("/figma-use 다이어그램 점검", "codex", caps.skills);
+  assert.equal(parsedCodex.skill?.name, "figma-use");
+  assert.equal(parsedCodex.cleanPrompt, "다이어그램 점검");
+  const parsedClaude = extractInlineSkill("/figma-use 다이어그램 점검", "claude", caps.skills);
+  assert.equal(parsedClaude.skill, undefined);
+
+  const agy = buildCliInvocation("agy", "ask", "hi", repo, "cid-1", { model: "gemini-4-neon-xhigh", effort: "high", agent: "governance-reviewer" });
+  assert.ok(agy.args.includes("--model") && agy.args.includes("gemini-4-neon-xhigh"));
+  assert.ok(agy.args.includes("--effort") && agy.args.includes("high"));
+  assert.ok(agy.args.includes("--agent") && agy.args.includes("governance-reviewer"));
+
+  const claude = buildCliInvocation("claude", "apply", "hi", repo, undefined, { model: "sonnet", effort: "medium", agent: "developer-mentor" });
+  assert.ok(claude.args.includes("--model") && claude.args.includes("sonnet"));
+  assert.ok(claude.args.includes("--effort") && claude.args.includes("medium"));
+  assert.ok(claude.args.includes("--agent") && claude.args.includes("developer-mentor"));
+  assert.ok(claude.args.some(a => a.includes("Skill") && a.includes("python")));
+
+  const codex = buildCliInvocation("codex", "ask", "hi", repo, "tid-1", { model: "gpt-6.3-astra", effort: "high" });
+  assert.ok(codex.args.includes("resume"));
+  assert.ok(codex.args.includes("-m") && codex.args.includes("gpt-6.3-astra"));
+  assert.ok(codex.args.includes("model_reasoning_effort=high"));
 });

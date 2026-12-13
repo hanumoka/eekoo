@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  IconCheck, IconEdit, IconFileDiff, IconMessageCircle, IconPlayerStop,
-  IconSend2, IconTrash, IconX,
+  IconAdjustmentsHorizontal, IconCheck, IconEdit, IconFileDiff, IconMessageCircle,
+  IconPlayerStop, IconRobot, IconSend2, IconSparkles, IconTrash, IconX,
 } from "@tabler/icons-react";
+import { ChatSettingsPanel, SkillPicker, type ChatCapabilities, type SkillItem } from "./ChatControls";
 import { Reader } from "./Documents";
 import type { Source } from "./model";
 import "./chat.css";
@@ -27,8 +28,13 @@ type ChatMessage = {
   createdAt: string;
   durationMs?: number;
   changedFiles?: string[];
+  skill?: string;
+  agent?: string;
+  model?: string;
+  effort?: string;
   error?: boolean;
 };
+type EnginePrefs = Partial<Record<ChatEngine, { model: string; effort: string }>>;
 type ChatThread = {
   key: string;
   title: string;
@@ -40,12 +46,22 @@ type ChatThread = {
 
 const HEADERS = { "X-ZM-View": "dev-admin" };
 const ENGINE_KEY = "eekoo:dev-admin:chat-engine";
+const PREFS_KEY = "eekoo:dev-admin:chat-prefs";
 const ENGINE_LABEL: Record<ChatEngine, string> = { agy: "Antigravity", claude: "Claude", codex: "Codex" };
 const STARTERS = [
   "이 부분에서 빠졌거나 모호한 점 짚어줘",
   "기존 결정과 충돌하는 부분이 있는지 확인해 줘",
   "이 내용을 더 구체적인 문장으로 초안 제안해 줘",
 ];
+
+function loadPrefs(): EnginePrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    return raw ? JSON.parse(raw) as EnginePrefs : {};
+  } catch {
+    return {};
+  }
+}
 
 export function ChatTrigger({ target, counts, onOpen, label = "AI 대화", compact }: {
   target: ChatTarget; counts: ChatSummary; onOpen: (t: ChatTarget) => void; label?: string; compact?: boolean;
@@ -82,12 +98,54 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
     const saved = localStorage.getItem(ENGINE_KEY);
     return saved === "claude" || saved === "codex" ? saved : "agy";
   });
+  const [caps, setCaps] = useState<ChatCapabilities | null>(null);
+  const [prefs, setPrefs] = useState<EnginePrefs>(() => loadPrefs());
+  const [showOpts, setShowOpts] = useState(false);
+  const [showSkills, setShowSkills] = useState(false);
+  const [selectedSkill, setSelectedSkill] = useState("");
+  const [selectedAgent, setSelectedAgent] = useState("");
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
 
+  const curModel = prefs[engine]?.model ?? "";
+  const curEffort = prefs[engine]?.effort ?? "";
+  const slashMatch = input.match(/^\/([A-Za-z0-9_-]*)$/);
+  const slashQuery = slashMatch ? slashMatch[1]! : "";
+  const skillPopOpen = showSkills || Boolean(slashMatch);
+
   useEffect(() => { localStorage.setItem(ENGINE_KEY, engine); }, [engine]);
+  useEffect(() => { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); }, [prefs]);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/dev-admin/chat/capabilities", { headers: HEADERS, cache: "no-store" })
+      .then(res => res.ok ? res.json() as Promise<ChatCapabilities> : null)
+      .then(data => { if (alive && data) setCaps(data); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedSkill || !caps) return;
+    const ok = caps.skills.some(s => s.name === selectedSkill && s.engines.includes(engine));
+    if (!ok) setSelectedSkill("");
+  }, [engine, selectedSkill, caps]);
+
+  function setEnginePref(patch: Partial<{ model: string; effort: string }>) {
+    setPrefs(prev => ({
+      ...prev,
+      [engine]: { model: prev[engine]?.model ?? "", effort: prev[engine]?.effort ?? "", ...patch },
+    }));
+  }
+
+  function pickSkill(skill: SkillItem) {
+    setSelectedSkill(skill.name);
+    setShowSkills(false);
+    if (slashMatch) setInput("");
+    boxRef.current?.focus();
+  }
 
   useEffect(() => {
     let active = true;
@@ -117,21 +175,32 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
   }, [thread?.messages.length, sending]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (showSkills) { setShowSkills(false); return; }
+      onClose();
+    };
     window.addEventListener("keydown", onKey);
     boxRef.current?.focus();
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, target.key]);
+  }, [onClose, target.key, showSkills]);
 
   async function send(text: string) {
-    const prompt = text.trim();
+    const trimmed = text.trim();
+    const prompt = trimmed || (selectedSkill ? "현재 보고 있는 단락과 문서를 대상으로 이 스킬 절차대로 검토하고 결과를 알려 주세요." : "");
     if (!prompt || sending) return;
+    const effectiveMode: ChatMode = selectedAgent ? "ask" : mode;
     setSending(true);
     setError("");
     setConfirmClear(false);
+    setShowSkills(false);
     setInput("");
     const optimistic: ChatMessage = {
-      id: "pending-" + Date.now(), role: "user", mode, engine, text: prompt, createdAt: new Date().toISOString(),
+      id: "pending-" + Date.now(), role: "user", mode: effectiveMode, engine, text: prompt, createdAt: new Date().toISOString(),
+      ...(selectedSkill ? { skill: selectedSkill } : {}),
+      ...(selectedAgent ? { agent: selectedAgent } : {}),
+      ...(curModel ? { model: curModel } : {}),
+      ...(curEffort ? { effort: curEffort } : {}),
     };
     setThread(prev => prev
       ? { ...prev, messages: [...prev.messages, optimistic] }
@@ -147,15 +216,19 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
           sectionTitle: target.sectionTitle,
           excerpt: target.excerpt.slice(0, 7500),
           prompt,
-          mode,
+          mode: effectiveMode,
           engine,
+          ...(selectedSkill ? { skill: selectedSkill } : {}),
+          ...(selectedAgent ? { agent: selectedAgent } : {}),
+          ...(curModel ? { model: curModel } : {}),
+          ...(curEffort ? { effort: curEffort } : {}),
         }),
       });
       const data = await res.json() as { thread?: ChatThread; changedFiles?: string[]; error?: string };
       if (!res.ok) throw new Error(data.error ?? "응답 요청에 실패했습니다.");
       if (data.thread) setThread(data.thread);
       onSummaryChange();
-      if (mode === "apply") onApplied();
+      if (effectiveMode === "apply") onApplied();
     } catch (err) {
       setError(err instanceof Error ? err.message : "요청 처리에 실패했습니다.");
     } finally {
@@ -193,6 +266,9 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
   const messages = thread?.messages ?? [];
   const canClearCurrent = messages.length > 0 || Boolean(error);
   const canClearAny = canClearCurrent || totalThreads > 0;
+  const activeSkillObj = caps?.skills.find(s => s.name === selectedSkill);
+  const availableSkillCount = caps?.skills.filter(s => s.engines.includes(engine)).length ?? 0;
+  const hasCustomOpts = Boolean(curModel || curEffort || selectedAgent);
   return <aside className="dv-chat" aria-label="단락별 AI 대화">
     <header className="dv-chat-head">
       <div className="dv-chat-title">
@@ -216,14 +292,43 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
     </header>
 
     <div className="dv-chat-bar">
-      <span className="dv-chat-label">엔진</span>
       <div className="dv-seg" role="group" aria-label="AI 엔진 선택">
         <button type="button" aria-pressed={engine === "agy"} disabled={sending} onClick={() => setEngine("agy")}>Antigravity</button>
         <button type="button" aria-pressed={engine === "claude"} disabled={sending} onClick={() => setEngine("claude")}>Claude</button>
         <button type="button" aria-pressed={engine === "codex"} disabled={sending} onClick={() => setEngine("codex")}>Codex</button>
       </div>
-      {thread?.sessions[engine] && <span className="dv-chat-session" title="같은 단락에서 이전 대화를 이어갑니다"><IconCheck size={13} />세션 연결됨</span>}
+      <div className="dv-chat-bar-right">
+        {thread?.sessions[engine] && <span className="dv-chat-session" title="같은 단락에서 이전 대화를 이어갑니다"><IconCheck size={13} />연결</span>}
+        <button
+          type="button"
+          className={"dv-chat-opt-btn" + (showOpts ? " is-open" : "") + (hasCustomOpts ? " is-custom" : "")}
+          aria-expanded={showOpts}
+          onClick={() => setShowOpts(v => !v)}
+          title="모델·Effort·전문 에이전트 설정"
+        >
+          <IconAdjustmentsHorizontal size={14} /><span>설정</span>
+        </button>
+      </div>
     </div>
+
+    {!showOpts && hasCustomOpts && <div className="dv-chat-active-opts">
+      {curModel && <span>모델 <b>{curModel}</b></span>}
+      {curEffort && <span>Effort <b>{curEffort}</b></span>}
+      {selectedAgent && <span className="is-agent"><IconRobot size={12} />@{selectedAgent}</span>}
+    </div>}
+
+    {showOpts && <ChatSettingsPanel
+      engine={engine}
+      caps={caps}
+      model={curModel}
+      effort={curEffort}
+      agent={selectedAgent}
+      disabled={sending}
+      onModel={v => setEnginePref({ model: v })}
+      onEffort={v => setEnginePref({ effort: v })}
+      onAgent={setSelectedAgent}
+      onReset={() => { setEnginePref({ model: "", effort: "" }); setSelectedAgent(""); }}
+    />}
 
     {confirmClear && <div className="dv-chat-confirm" role="region" aria-label="대화 비우기 확인">
       <p>대화 기록과 연결된 AI 세션을 비울까요?</p>
@@ -237,7 +342,7 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
     <div className="dv-chat-list" ref={listRef}>
       {loading && <p className="dv-chat-empty">대화 기록을 불러오는 중…</p>}
       {!loading && messages.length === 0 && <div className="dv-chat-intro">
-        <p>보고 계신 <strong>{target.title}</strong> 원문을 기준으로 바로 묻거나 수정을 요청할 수 있습니다.</p>
+        <p>보고 계신 <strong>{target.title}</strong> 원문을 기준으로 바로 묻거나 <code>zm-docs</code> 스킬로 검토·반영할 수 있습니다.</p>
         <div className="dv-chat-starters">
           {STARTERS.map(s => <button type="button" key={s} disabled={sending} onClick={() => void send(s)}>{s}</button>)}
         </div>
@@ -246,6 +351,9 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
         <div className="dv-msg-meta">
           <span>{m.role === "user" ? "나" : ENGINE_LABEL[m.engine]}</span>
           <em className={"mode-" + m.mode}>{m.mode === "apply" ? "문서 반영" : "질문"}</em>
+          {m.skill && <em className="meta-skill">/{m.skill}</em>}
+          {m.agent && <em className="meta-agent">@{m.agent}</em>}
+          {(m.model || m.effort) && <small className="meta-spec">{[m.model, m.effort].filter(Boolean).join(" · ")}</small>}
           {m.durationMs !== undefined && <small>{(m.durationMs / 1000).toFixed(1)}초</small>}
         </div>
         {m.role === "assistant"
@@ -260,24 +368,51 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
         </div>}
       </article>)}
       {sending && <div className="dv-chat-busy" role="status">
-        <span>{ENGINE_LABEL[engine]}가 {mode === "apply" ? "문서를 수정" : "답변을 준비"}하는 중… {elapsed}초</span>
+        <span>{ENGINE_LABEL[engine]}{selectedSkill ? ` (/${selectedSkill})` : ""}가 {!selectedAgent && mode === "apply" ? "문서를 수정" : "답변을 준비"}하는 중… {elapsed}초</span>
         <button type="button" onClick={cancel}><IconPlayerStop size={14} />중단</button>
       </div>}
       {error && <p className="dv-chat-error" role="alert">{error}</p>}
     </div>
 
     <form className="dv-chat-form" onSubmit={e => { e.preventDefault(); void send(input); }}>
+      {skillPopOpen && caps && <SkillPicker
+        engine={engine}
+        skills={caps.skills}
+        selected={selectedSkill}
+        initialFilter={slashQuery}
+        onPick={pickSkill}
+        onClose={() => { setShowSkills(false); if (slashMatch) setInput(""); }}
+      />}
       <div className="dv-chat-modes">
         <div className="dv-seg" role="group" aria-label="요청 방식">
-          <button type="button" aria-pressed={mode === "ask"} disabled={sending} onClick={() => setMode("ask")}>
-            <IconMessageCircle size={14} />질문 (읽기 전용)
+          <button type="button" aria-pressed={Boolean(selectedAgent) || mode === "ask"} disabled={sending} onClick={() => setMode("ask")}>
+            <IconMessageCircle size={14} />질문
           </button>
-          <button type="button" className="is-apply" aria-pressed={mode === "apply"} disabled={sending} onClick={() => setMode("apply")}>
-            <IconEdit size={14} />문서에 반영
+          <button type="button" className="is-apply" aria-pressed={!selectedAgent && mode === "apply"} disabled={sending || Boolean(selectedAgent)} onClick={() => setMode("apply")} title={selectedAgent ? "전문 에이전트는 읽기 전용입니다" : "로컬 문서를 직접 수정합니다"}>
+            <IconEdit size={14} />문서 반영
           </button>
         </div>
+        <button
+          type="button"
+          className={"dv-skill-btn" + (selectedSkill ? " is-active" : "")}
+          disabled={sending}
+          aria-expanded={skillPopOpen}
+          onClick={() => setShowSkills(v => !v)}
+          title="zm-docs 및 현재 엔진 스킬 선택 (입력창에 / 입력으로도 열림)"
+        >
+          <IconSparkles size={14} />
+          <span>{selectedSkill ? "/" + selectedSkill : `스킬 ${availableSkillCount || ""}`}</span>
+        </button>
       </div>
-      {mode === "apply" && <p className="dv-chat-apply-note">로컬 문서를 직접 수정하고 화면을 바로 갱신합니다. Git 커밋·push는 하지 않습니다.</p>}
+      {activeSkillObj && <div className="dv-skill-chip">
+        <div>
+          <strong><IconSparkles size={13} />/{activeSkillObj.name}</strong>
+          <small>{activeSkillObj.displayPath}</small>
+        </div>
+        <button type="button" disabled={sending} onClick={() => setSelectedSkill("")} aria-label="스킬 해제"><IconX size={14} /></button>
+      </div>}
+      {!selectedAgent && mode === "apply" && <p className="dv-chat-apply-note">로컬 문서를 직접 수정하고 화면을 바로 갱신합니다. Git 커밋·push는 하지 않습니다.</p>}
+      {selectedAgent && <p className="dv-chat-agent-note">@{selectedAgent} 에이전트 활성화됨 — 읽기 전용 검토로 응답합니다.</p>}
       <div className="dv-chat-input">
         <textarea
           ref={boxRef}
@@ -291,9 +426,13 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
               void send(input);
             }
           }}
-          placeholder={mode === "apply" ? "이 단락을 어떻게 고칠지 적어 주세요… (Enter 전송)" : "이 부분에 대해 궁금한 점을 물어보세요… (Enter 전송)"}
+          placeholder={selectedSkill
+            ? `/${selectedSkill} 스킬로 요청할 내용을 적거나 바로 Enter…`
+            : !selectedAgent && mode === "apply"
+              ? "이 단락을 어떻게 고칠지 적어 주세요… (/ 로 스킬 선택)"
+              : "궁금한 점을 물어보세요… (/ 로 스킬 선택, Enter 전송)"}
         />
-        <button type="submit" className={"dv-chat-send" + (mode === "apply" ? " is-apply" : "")} disabled={sending || !input.trim()} aria-label="전송">
+        <button type="submit" className={"dv-chat-send" + (!selectedAgent && mode === "apply" ? " is-apply" : "")} disabled={sending || (!input.trim() && !selectedSkill)} aria-label="전송">
           <IconSend2 size={18} />
         </button>
       </div>

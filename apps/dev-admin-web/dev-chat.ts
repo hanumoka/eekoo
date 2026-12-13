@@ -7,6 +7,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Connect, Plugin } from "vite";
 import { z } from "zod";
+import {
+  extractInlineSkill,
+  isValidEffort,
+  isValidModel,
+  loadCapabilities,
+  type AgentInfo,
+  type SkillInfo,
+} from "./dev-chat-capabilities";
 import { hubRoot } from "./dev-library";
 
 export type ChatEngine = "agy" | "claude" | "codex";
@@ -20,6 +28,10 @@ export type ChatMessage = {
   createdAt: string;
   durationMs?: number;
   changedFiles?: string[];
+  skill?: string;
+  agent?: string;
+  model?: string;
+  effort?: string;
   error?: boolean;
 };
 export type ChatThread = {
@@ -44,6 +56,10 @@ const sendSchema = z.object({
   prompt: z.string().min(1).max(8000),
   mode: z.enum(["ask", "apply"]).default("ask"),
   engine: z.enum(["agy", "claude", "codex"]).default("agy"),
+  skill: z.string().max(100).optional(),
+  agent: z.string().max(100).optional(),
+  model: z.string().max(100).optional(),
+  effort: z.string().max(40).optional(),
 });
 
 let active: { child: ChildProcess; key: string; engine: ChatEngine; mode: ChatMode; cancelled: boolean } | null = null;
@@ -121,27 +137,45 @@ function gitDirtyFiles(cwd: string, prefix: string): string[] {
 
 function buildPrompt(
   input: z.infer<typeof sendSchema>,
+  cleanPrompt: string,
   hasSession: boolean,
+  skill?: SkillInfo,
+  agent?: AgentInfo,
 ): string {
-  const roleRule = input.mode === "ask"
+  const effectiveMode: ChatMode = agent?.readOnly ? "ask" : input.mode;
+  const roleRule = effectiveMode === "ask"
     ? "모드: 질문·검토(읽기 전용). 어떤 파일도 수정·생성·삭제하지 말고 한국어로 간결하고 명확하게 답변한다."
     : [
         "모드: 문서에 반영(편집 허용).",
-        "대상 문서(zm-docs의 docs/projects/eekoo/*, docs/governance/decisions/*, docs/research/2026-12-12-zm-os-product-planning.md 또는 eekoo의 docs/01-architecture/dev-admin-views.json) 중 필요한 파일만 정확히 수정한다.",
+        "대상 문서(zm-docs의 docs/projects/eekoo/*, docs/governance/decisions/*, docs/research/2026-12-12-zm-os-product-planning.md, registry/tasks.json 또는 eekoo의 docs/01-architecture/dev-admin-views.json) 중 필요한 파일만 정확히 수정한다.",
         "수정 시 zm-docs의 docs/standards/plain-korean.md 문체를 지키고, git commit·git push·git reset 등 git 쓰기 명령은 절대 실행하지 않는다.",
         "수정이 끝나면 어떤 파일의 어느 부분을 어떻게 바꿨는지 한국어로 짧게 보고한다.",
       ].join(" ");
+  const skillBlock = skill
+    ? [
+        `[적용 스킬] ${skill.name} (${skill.displayPath})`,
+        `답변이나 작업 전에 반드시 다음 SKILL.md 파일을 읽고, 그 절차·규칙·완료 기준을 따른다: ${skill.filePath}`,
+      ].join("\n")
+    : "";
+  const agentBlock = agent
+    ? [
+        `[전문 에이전트] ${agent.name} (읽기 전용 검토)`,
+        `다음 에이전트 정의를 읽고 그 역할·검토 기준·제약(파일 쓰기 금지)에 맞춰 검토한다: ${input.engine === "codex" && agent.codexFilePath ? agent.codexFilePath : agent.filePath}`,
+      ].join("\n")
+    : "";
   const header = [
     "[Eekoo Dev Admin 단락별 대화]",
     `대상: ${input.title}`,
     input.docPath ? `문서 경로: ${input.docPath}` : "",
     input.sectionTitle ? `절 제목: ${input.sectionTitle}` : "",
     roleRule,
+    skillBlock,
+    agentBlock,
   ].filter(Boolean).join("\n");
   if (!hasSession && input.excerpt.trim()) {
-    return `${header}\n\n[현재 화면의 해당 원문]\n${input.excerpt.trim()}\n\n[소유자 요청]\n${input.prompt.trim()}`;
+    return `${header}\n\n[현재 화면의 해당 원문]\n${input.excerpt.trim()}\n\n[소유자 요청]\n${cleanPrompt}`;
   }
-  return `${header}\n\n[소유자 요청]\n${input.prompt.trim()}`;
+  return `${header}\n\n[소유자 요청]\n${cleanPrompt}`;
 }
 
 export function parseCliJson(engine: ChatEngine, stdout: string): { text: string; sessionId?: string; isError?: boolean } {
@@ -214,27 +248,35 @@ function resolveCodexBin(): string {
   return "codex";
 }
 
-async function runCli(
+export type CliRunOptions = {
+  model?: string;
+  effort?: string;
+  agent?: string;
+};
+
+export function buildCliInvocation(
   engine: ChatEngine,
   mode: ChatMode,
   prompt: string,
-  hub: string,
   repo: string,
   sessionId: string | undefined,
-  key: string,
-): Promise<{ text: string; sessionId?: string; isError?: boolean; durationMs: number }> {
-  const start = Date.now();
+  opts: CliRunOptions = {},
+): { command: string; args: string[] } {
   const command = engine === "agy"
     ? (process.platform === "win32" ? "agy.exe" : "agy")
     : engine === "claude"
       ? (process.platform === "win32" ? "claude.exe" : "claude")
       : resolveCodexBin();
+
   const args = engine === "agy"
     ? [
         "--output-format", "json",
         "--mode", mode === "apply" ? "accept-edits" : "plan",
         "--print-timeout", mode === "apply" ? "240s" : "150s",
         "--add-dir", repo,
+        ...(opts.model ? ["--model", opts.model] : []),
+        ...(opts.effort ? ["--effort", opts.effort] : []),
+        ...(opts.agent ? ["--agent", opts.agent] : []),
         ...(sessionId ? ["-r", sessionId] : []),
         "-p", prompt,
       ]
@@ -243,7 +285,10 @@ async function runCli(
           "-p",
           "--output-format", "json",
           "--permission-mode", mode === "apply" ? "acceptEdits" : "plan",
-          ...(mode === "apply" ? ["--allowedTools", "Read,Edit,Write,Grep,Glob"] : []),
+          ...(mode === "apply" ? ["--allowedTools", "Read,Edit,Write,Grep,Glob,Skill,Bash(python *),PowerShell(python *)"] : []),
+          ...(opts.model ? ["--model", opts.model] : []),
+          ...(opts.effort ? ["--effort", opts.effort] : []),
+          ...(opts.agent ? ["--agent", opts.agent] : []),
           "--add-dir", repo,
           ...(sessionId ? ["--resume", sessionId] : []),
           "--",
@@ -255,14 +300,33 @@ async function runCli(
             "--sandbox", mode === "apply" ? "workspace-write" : "read-only",
             "--add-dir", repo,
             "resume", "--json",
+            ...(opts.model ? ["-m", opts.model] : []),
+            ...(opts.effort ? ["-c", `model_reasoning_effort=${opts.effort}`] : []),
             "--", sessionId, prompt,
           ]
         : [
             "exec", "--json",
             "--sandbox", mode === "apply" ? "workspace-write" : "read-only",
             "--add-dir", repo,
+            ...(opts.model ? ["-m", opts.model] : []),
+            ...(opts.effort ? ["-c", `model_reasoning_effort=${opts.effort}`] : []),
             "--", prompt,
           ];
+  return { command, args };
+}
+
+async function runCli(
+  engine: ChatEngine,
+  mode: ChatMode,
+  prompt: string,
+  hub: string,
+  repo: string,
+  sessionId: string | undefined,
+  key: string,
+  opts: CliRunOptions = {},
+): Promise<{ text: string; sessionId?: string; isError?: boolean; durationMs: number }> {
+  const start = Date.now();
+  const { command, args } = buildCliInvocation(engine, mode, prompt, repo, sessionId, opts);
 
   return await new Promise((resolve, reject) => {
     const child = spawn(command, args, {
@@ -316,6 +380,15 @@ export function createChatMiddleware(dir = storeDir, hub = hubRoot(project), rep
     }
     const url = new URL(rawUrl, "http://127.0.0.1");
     try {
+      if (req.method === "GET" && pathname === "/dev-admin/chat/capabilities") {
+        const caps = await loadCapabilities(hub, repo);
+        sendJson(res, 200, {
+          skills: caps.skills.map(({ filePath: _fp, ...rest }) => rest),
+          agents: caps.agents.map(({ filePath: _fp, codexFilePath: _cfp, ...rest }) => rest),
+          engines: caps.engines,
+        });
+        return;
+      }
       if (req.method === "GET" && pathname === "/dev-admin/chat/threads") {
         const threads = await listThreads(dir);
         const dirtyFiles = gitDirtyFiles(hub, "zm-docs/");
@@ -371,6 +444,35 @@ export function createChatMiddleware(dir = storeDir, hub = hubRoot(project), rep
           return;
         }
         const input = parsed.data;
+        const caps = await loadCapabilities(hub, repo);
+        const inline = extractInlineSkill(input.prompt, input.engine, caps.skills);
+        const requestedSkill = input.skill?.trim() || inline.skill?.name;
+        const skill = requestedSkill
+          ? caps.skills.find(s => s.name === requestedSkill && s.engines.includes(input.engine))
+          : undefined;
+        if (input.skill?.trim() && !skill) {
+          sendJson(res, 400, { error: `현재 엔진에서 사용할 수 없는 스킬입니다: ${input.skill}` });
+          return;
+        }
+        const agent = input.agent?.trim()
+          ? caps.agents.find(a => a.name === input.agent?.trim())
+          : undefined;
+        if (input.agent?.trim() && !agent) {
+          sendJson(res, 400, { error: `등록되지 않은 에이전트입니다: ${input.agent}` });
+          return;
+        }
+        const model = input.model?.trim() || undefined;
+        if (model && !isValidModel(model)) {
+          sendJson(res, 400, { error: "올바르지 않은 모델 이름입니다." });
+          return;
+        }
+        const effort = input.effort?.trim() || undefined;
+        if (effort && !isValidEffort(effort)) {
+          sendJson(res, 400, { error: "올바르지 않은 effort 값입니다." });
+          return;
+        }
+        const effectiveMode: ChatMode = agent?.readOnly ? "ask" : input.mode;
+        const cleanPrompt = inline.skill && !input.skill?.trim() ? inline.cleanPrompt : input.prompt.trim();
         const now = new Date().toISOString();
         const thread: ChatThread = (await loadThread(dir, input.key)) ?? {
           key: input.key, title: input.title, docPath: input.docPath,
@@ -379,26 +481,36 @@ export function createChatMiddleware(dir = storeDir, hub = hubRoot(project), rep
         thread.title = input.title;
         if (input.docPath) thread.docPath = input.docPath;
         thread.messages.push({
-          id: randomUUID(), role: "user", mode: input.mode, engine: input.engine,
+          id: randomUUID(), role: "user", mode: effectiveMode, engine: input.engine,
           text: input.prompt.trim(), createdAt: now,
+          ...(skill ? { skill: skill.name } : {}),
+          ...(agent ? { agent: agent.name } : {}),
+          ...(model ? { model } : {}),
+          ...(effort ? { effort } : {}),
         });
         thread.updatedAt = now;
         await saveThread(dir, thread);
 
         const beforeDirty = new Set([...gitDirtyFiles(hub, "zm-docs/"), ...gitDirtyFiles(repo, "eekoo/")]);
         const prevSession = thread.sessions[input.engine];
-        const prompt = buildPrompt(input, Boolean(prevSession));
-        const reply = await runCli(input.engine, input.mode, prompt, hub, repo, prevSession, input.key);
+        const prompt = buildPrompt(input, cleanPrompt, Boolean(prevSession), skill, agent);
+        const reply = await runCli(input.engine, effectiveMode, prompt, hub, repo, prevSession, input.key, {
+          model, effort, agent: agent?.name,
+        });
         const afterDirtyList = [...gitDirtyFiles(hub, "zm-docs/"), ...gitDirtyFiles(repo, "eekoo/")];
-        const changedFiles = input.mode === "apply"
+        const changedFiles = effectiveMode === "apply"
           ? afterDirtyList.filter(f => !beforeDirty.has(f) || f.startsWith("zm-docs/docs/projects/eekoo/") || f.startsWith("zm-docs/docs/governance/decisions/") || f.startsWith("eekoo/docs/"))
           : [];
 
         if (reply.sessionId) thread.sessions[input.engine] = reply.sessionId;
         const assistantMsg: ChatMessage = {
-          id: randomUUID(), role: "assistant", mode: input.mode, engine: input.engine,
+          id: randomUUID(), role: "assistant", mode: effectiveMode, engine: input.engine,
           text: reply.text, createdAt: new Date().toISOString(),
           durationMs: reply.durationMs,
+          ...(skill ? { skill: skill.name } : {}),
+          ...(agent ? { agent: agent.name } : {}),
+          ...(model ? { model } : {}),
+          ...(effort ? { effort } : {}),
           ...(changedFiles.length ? { changedFiles } : {}),
           ...(reply.isError ? { error: true } : {}),
         };
