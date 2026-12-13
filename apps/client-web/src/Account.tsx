@@ -61,7 +61,7 @@ export function Enrollment({
     <>
       <SectionTitle
         title="가입 조건을 확인해 주세요"
-        description="zm-os는 만 19세 이상 이용자를 대상으로 합니다."
+        description="Eekoo는 만 19세 이상 이용자를 대상으로 합니다."
       />
       {error && (
         <p role="alert" className="error-text">

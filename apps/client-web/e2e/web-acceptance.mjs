@@ -78,7 +78,7 @@ const request = async (
 const login = async (target, subject = "alice", provider = "github") => {
   await target.goto(origin+"/desktop");
   await target
-    .getByRole("heading", { name: "zm-os 데스크톱", exact: true })
+    .getByRole("heading", { name: "Eekoo 데스크톱", exact: true })
     .waitFor();
   if (
     await target.getByRole("button", { name: "내 계정", exact: true }).count()

@@ -65,7 +65,7 @@ try{
     const consentHeading=c.page.getByRole('heading',{name:'처음 실행하기 전에 확인해 주세요'});
     await consentHeading.or(win).first().waitFor();
     if(await consentHeading.isVisible()){
-      if(checkConsent)await c.page.getByText('zm-os 서버에 개인 데이터 저장 · 같은 계정의 다른 기기에서 조회',{exact:true}).waitFor();
+      if(checkConsent)await c.page.getByText('Eekoo 서버에 개인 데이터 저장 · 같은 계정의 다른 기기에서 조회',{exact:true}).waitFor();
       await c.page.getByRole('button',{name:'동의하고 실행',exact:true}).click();
     }
     await win.waitFor();const frame=win.frameLocator('iframe');await frame.locator('#note').waitFor();

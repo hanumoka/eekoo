@@ -113,7 +113,7 @@ await app.listen(cfg.port, "127.0.0.1");
 const assets = await serveAssets(db, cfg);
 const mailbox = await serveTrialMailbox(cfg);
 console.info(
-  `zm-os local API ready on ${cfg.port}; assets ${cfg.assetPort}; ${fileURLToPath(new URL(".", import.meta.url))}`,
+  `Eekoo local API ready on ${cfg.port}; assets ${cfg.assetPort}; ${fileURLToPath(new URL(".", import.meta.url))}`,
 );
 async function close(): Promise<void> {
   assets.close();

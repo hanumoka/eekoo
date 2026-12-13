@@ -7,7 +7,7 @@ import { z } from "zod";
 import { designations, type Library, type Source } from "./src/dev-admin/model";
 
 const project = fileURLToPath(new URL("../../", import.meta.url));
-const projectDocs = "docs/projects/zm-os/";
+const projectDocs = "docs/projects/eekoo/";
 const guide = "docs/research/2026-12-12-zm-os-product-planning.md";
 const decisions = "docs/governance/decisions/";
 const apiDoc = "docs/01-architecture/platform-api-trial.md";
@@ -68,7 +68,7 @@ export async function library(hub: string, repo: string): Promise<Library> {
     ...Object.entries(designations).map(([id, title]) =>
       id === "api" ? load(repo, apiDoc, id, title) : load(hub, projectDocs + id + ".md", id, title)),
     load(hub, guide, "planning-guide", "기획 자료"),
-    ...records.filter(name => /^DEC-\d+-zm-os-[\w-]+\.md$/.test(name)).sort().reverse()
+    ...records.filter(name => /^DEC-\d+-(?:eekoo|zm-os)-[\w-]+\.md$/.test(name)).sort().reverse()
       .map(name => load(hub, decisions + name, name.split("-").slice(0, 2).join("-"))),
   ]);
   const viewData = await load(repo, viewFile, "views", "다이어그램");

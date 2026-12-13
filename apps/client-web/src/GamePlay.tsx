@@ -12,7 +12,7 @@ interface Consent {
 }
 const permissionLabels: Record<AppManifest["permissions"][number], string> = {
   "local-storage": "이 기기에 게임 데이터 저장",
-  "cloud-storage": "zm-os 서버에 개인 데이터 저장 · 같은 계정의 다른 기기에서 조회",
+  "cloud-storage": "Eekoo 서버에 개인 데이터 저장 · 같은 계정의 다른 기기에서 조회",
   "app-identity": "이 게임 전용 사용자 식별자",
   "external-api": "제작자의 외부 서버 이용",
 };

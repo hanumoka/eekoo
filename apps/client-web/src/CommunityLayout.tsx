@@ -28,7 +28,7 @@ export function CommunityLayout({
     <div className="community">
       <a className="skip-link" href="#community-main">본문으로 건너뛰기</a>
       <header className="community-header">
-        <Link to={paths.list()} className="community-logo"><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />zm-os</Link>
+        <Link to={paths.list()} className="community-logo"><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />Eekoo</Link>
         <nav aria-label="영역">
           <Link to={paths.list()} ariaCurrent={inGames}>게임</Link>
         </nav>

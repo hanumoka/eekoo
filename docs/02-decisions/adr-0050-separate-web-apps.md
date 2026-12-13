@@ -11,7 +11,7 @@ measured_at: 2734842 (2026-12-12)
 
 # ADR-0050 — 세 웹의 독립 빌드와 공통 API
 
-대상은 개발·운영 담당자다. 2026-12-12에 검토했다. 분리 전 `main@3cd035c`에서는 한 Vite 프로젝트가 세 화면을 빌드했다. [zm-docs DEC-0306](https://github.com/hanumoka/zm-docs/blob/main/docs/governance/decisions/DEC-0306-zm-os-three-react-apps-and-one-api.md)에 따라 [2734842](https://github.com/hanumoka/zm-os/commit/2734842b15b4b15e9e3892ff7bc5a7ae201525dd)에서 세 앱의 빌드를 분리했다. 통합 주소와 서비스 API는 유지했다.
+대상은 개발·운영 담당자다. 2026-12-12에 검토했다. 분리 전 `main@3cd035c`에서는 한 Vite 프로젝트가 세 화면을 빌드했다. [zm-docs DEC-0306](https://github.com/hanumoka/zm-docs/blob/main/docs/governance/decisions/DEC-0306-zm-os-three-react-apps-and-one-api.md)에 따라 [2734842](https://github.com/hanumoka/eekoo/commit/2734842b15b4b15e9e3892ff7bc5a7ae201525dd)에서 세 앱의 빌드를 분리했다. 통합 주소와 서비스 API는 유지했다.
 
 ## 앱과 요청 경로
 

@@ -38,7 +38,7 @@ export function Reader({ body, docs = [], source, components }: {
 
 export function SourceLine({ source, suffix }: { source: Source; suffix?: string }) {
   return <div className="dv-path"><IconFileText size={15} />
-    <span>{source.id === "api" ? "zm-os" : "zm-docs"} / {source.path}{suffix}</span>
+    <span>{source.id === "api" ? "eekoo" : "zm-docs"} / {source.path}{suffix}</span>
     {source.date && <time>{source.date}</time>}
   </div>;
 }
@@ -95,7 +95,7 @@ export function Decisions({ docs, selected }: { docs: Source[]; selected: string
   const focused = visible.find(s => s.id === selected) ?? visible[0];
   return <>
     <div className="dv-head"><div><h1>결정 기록 <sup>{entries.length}</sup></h1>
-      <p>zm-os에 관한 결정의 배경과 적용 범위를 번호순으로 확인합니다.</p></div></div>
+      <p>Eekoo에 관한 결정의 배경과 적용 범위를 번호순으로 확인합니다.</p></div></div>
     <div className="dv-split">
       <div className="dv-index">
         <Filter value={filter} onChange={setFilter} label="결정 번호 또는 내용" />

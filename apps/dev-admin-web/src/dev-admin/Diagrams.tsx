@@ -23,7 +23,7 @@ export function Scenarios({ selected, docs, cases }: { selected: number; docs: S
       <section className="dv-case dv-canvas">
         <div className="dv-legend"><span>{scenario.title}</span><small>{scenario.note}</small></div>
         <div className="dv-actors dv-dots">
-          <div className="dv-boundary">zm-os</div>
+          <div className="dv-boundary">Eekoo</div>
           {scenario.steps.map(([actor, action], i) => <div className="dv-actor" key={action}>
             <div>{actor.includes("·") || actor.endsWith("팀") ? <IconUsers size={32} /> : <IconUser size={32} />}{actor}</div>
             <i />
@@ -74,7 +74,7 @@ export function SystemView({ services }: { services: Views["services"] }) {
           <div className="dv-local-docs">
             {node(5)}
             <IconArrowRight size={16} />
-            <span>로컬 문서<small>zm-docs · zm-os</small></span>
+            <span>로컬 문서<small>zm-docs · eekoo</small></span>
           </div>
         </div>
       </section>

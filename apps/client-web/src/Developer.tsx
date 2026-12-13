@@ -24,7 +24,7 @@ import type {
 import { VersionPreview } from "./VersionPreview";
 const permissionLabels: Record<(typeof permissions)[number], string> = {
   "local-storage": "이 기기에 게임 데이터 저장",
-  "cloud-storage": "zm-os 서버에 개인 데이터 저장",
+  "cloud-storage": "Eekoo 서버에 개인 데이터 저장",
   "app-identity": "이 게임 전용 사용자 식별자",
   "external-api": "외부 서버 이용 (아래에 주소 입력)",
 };

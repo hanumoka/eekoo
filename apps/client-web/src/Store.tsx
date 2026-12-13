@@ -29,7 +29,7 @@ interface Props {
 }
 const permissionLabels = {
   "local-storage": "이 기기에 앱 데이터 저장",
-  "cloud-storage": "zm-os 서버에 개인 데이터 저장 · 같은 계정의 다른 기기에서 조회",
+  "cloud-storage": "Eekoo 서버에 개인 데이터 저장 · 같은 계정의 다른 기기에서 조회",
   "app-identity": "이 앱 전용 사용자 식별자",
   "external-api": "개발자의 외부 서버 이용",
 };
@@ -111,8 +111,8 @@ export function Store({
         title={mine ? "내 앱" : "오늘, 어떤 앱이 필요한가요?"}
         description={
           mine
-            ? "zm-os의 기본앱과 내가 추가한 개발자 앱입니다. 목록은 같은 계정에서 함께 사용하며, 앱별 데이터 저장 방식은 상세에서 확인하세요."
-            : "zm-os가 제공하는 기본앱과 개발자가 만든 앱을 찾아 작업공간에 추가하세요."
+            ? "Eekoo의 기본앱과 내가 추가한 개발자 앱입니다. 목록은 같은 계정에서 함께 사용하며, 앱별 데이터 저장 방식은 상세에서 확인하세요."
+            : "Eekoo가 제공하는 기본앱과 개발자가 만든 앱을 찾아 작업공간에 추가하세요."
         }
       />
       {(!mine || user) && (
@@ -239,7 +239,7 @@ export function Store({
             </button>
           </div>
           <h2 id="app-detail-title">{selected.name}</h2>
-          <p className="app-type-label">{appTypes[selected.appType]}{selected.appType === "default" ? " · zm-os에서 기본 제공" : ""}</p>
+          <p className="app-type-label">{appTypes[selected.appType]}{selected.appType === "default" ? " · Eekoo에서 기본 제공" : ""}</p>
           <p>{selected.description}</p>
           <p className="muted">버전 {selected.version} · 무료</p>
           {selected.available === false && (

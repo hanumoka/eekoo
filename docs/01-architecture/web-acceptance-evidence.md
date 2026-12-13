@@ -2,7 +2,7 @@
 
 대상: 소유자와 웹 인수 담당자. 마지막 검토: 2026-11-03.
 
-제품 요구·정책·상위 설계는 웹 개발을 진행할 수 있는 상태다. 아래 표는 [요구사항 인수 시나리오](https://github.com/hanumoka/zm-docs/blob/main/docs/projects/zm-os/requirements.md#인수-시나리오)에 시험을 대응한다. 새 정책 정본이 아니며 실제 OAuth·수동 콘텐츠 검수·Android 검증을 자동 시험으로 대체하지 않는다. 측정 ref와 최종 실행 수치는 [작업 기록](../11-archive/2026-11.md)에 둔다.
+제품 요구·정책·상위 설계는 웹 개발을 진행할 수 있는 상태다. 아래 표는 [요구사항 인수 시나리오](https://github.com/hanumoka/zm-docs/blob/main/docs/projects/eekoo/requirements.md#인수-시나리오)에 시험을 대응한다. 새 정책 정본이 아니며 실제 OAuth·수동 콘텐츠 검수·Android 검증을 자동 시험으로 대체하지 않는다. 측정 ref와 최종 실행 수치는 [작업 기록](../11-archive/2026-11.md)에 둔다.
 
 ## 근거 파일
 

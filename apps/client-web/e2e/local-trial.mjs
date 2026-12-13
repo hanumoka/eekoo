@@ -63,7 +63,7 @@ let appId = "";
 try {
   await page.goto((process.env.ZM_WEB_URL ?? "http://localhost:4300") + "/desktop");
   await page
-    .getByRole("heading", { name: "zm-os 데스크톱" })
+    .getByRole("heading", { name: "Eekoo 데스크톱" })
     .waitFor();
   await navigate("로그인");
   await page

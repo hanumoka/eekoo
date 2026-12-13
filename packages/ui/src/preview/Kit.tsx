@@ -4,7 +4,7 @@ import { Link, paths, type PreviewPage } from "../router";
 import type { Work } from "./catalog";
 
 export function Brand({ admin = false }: { admin?: boolean }) {
-  const content = <><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />zm-os</>;
+  const content = <><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />Eekoo</>;
   return admin ? <a className="z-brand" href={paths.adminPreview()}>{content}<span>Admin</span></a>
     : <Link className="z-brand" to={paths.preview()}>{content}</Link>;
 }

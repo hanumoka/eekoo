@@ -90,7 +90,7 @@ export default function Preview({ page, user }: { page: PreviewPage; user: UserV
   }
   useEffect(() => {
     const previous = document.title;
-    document.title = titles[page] + " · zm-os";
+    document.title = titles[page] + " · Eekoo";
     open(null);
     return () => { document.title = previous; };
   }, [page]);
@@ -127,7 +127,7 @@ export default function Preview({ page, user }: { page: PreviewPage; user: UserV
         : <Browse key={page} page={page} open={open} saved={saved} />}
     </main>
     <footer className="z-wrap z-footer">
-      <span>zm-os</span><small>화면 시안 · 예시 데이터</small>
+      <span>Eekoo</span><small>화면 시안 · 예시 데이터</small>
       <Link to={paths.preview("design")}>디자인 시스템</Link>
       <a href={paths.adminPreview()}>Admin 시안</a>
       {["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && <a href="/dev-admin">개발 문서</a>}

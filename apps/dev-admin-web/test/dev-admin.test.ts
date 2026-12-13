@@ -21,7 +21,7 @@ test("도메인 이름과 분류는 설계 표에서 가져오고 이후 절의 
 
 test("제품 기획은 매니페스트와 이용 여정을 찾고 이전 자료를 제목 기준으로 분리한다", () => {
   const body = [
-    "# zm-os 요구사항", "", "## 서비스 매니페스트", "목적", "### 대상", "제작자",
+    "# Eekoo 요구사항", "", "## 서비스 매니페스트", "목적", "### 대상", "제작자",
     "## 스튜디오를 중심으로 한 재기획", "예시", "### 여정", "1. 준비", "2. 공개",
     "## 추가할 주제", "설명", "## 게임 커뮤니티의 확정 범위", "예전 요구", "## 비목표", "예전 범위",
   ].join("\n");
@@ -53,27 +53,29 @@ test("API 표에서 같은 경로의 설명과 행을 보존하고 복수 메서
 test("문서 저장 후 변경은 다음 조회에 반영하고 관련 없는 파일은 반환하지 않는다", async t => {
   const root = await mkdtemp(join(tmpdir(), "zm-local-doc-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const dir = join(root, "docs", "projects", "zm-os");
+  const dir = join(root, "docs", "projects", "eekoo");
   const dec = join(root, "docs", "governance", "decisions");
   await mkdir(dir, { recursive: true });
   await mkdir(dec, { recursive: true });
   await writeFile(join(dir,"notes.md"), "다른 기록");
   await writeFile(join(dec,"DEC-0001-zm-os-other.md"), "---\nprojects: [PRJ-000]\n---\n다른 프로젝트");
-  await writeFile(join(dec,"DEC-0002-zm-os-test.md"), "---\nprojects: [PRJ-003]\ntitle: 새 결정\n---\n결정 본문");
+  await writeFile(join(dec,"DEC-0002-zm-os-test.md"), "---\nprojects: [PRJ-003]\ntitle: 과거 결정\n---\n과거 본문");
+  await writeFile(join(dec,"DEC-0003-eekoo-test.md"), "---\nprojects: [PRJ-003]\ntitle: 새 결정\n---\n결정 본문");
   await writeFile(join(dir,"policies.md"), "# 정책\n처음");
   const before = await library(root, root);
-  assert.deepEqual(before.docs.map(d => d.id), ["policies","DEC-0002"]);
+  assert.deepEqual(before.docs.map(d => d.id), ["policies","DEC-0003","DEC-0002"]);
   assert.ok(before.missing.some(f => f.endsWith("architecture.md")));
   await writeFile(join(dir,"policies.md"), "# 정책\n두 번째");
   const after = await library(root, root);
   assert.equal(after.docs[0]?.body, "# 정책\n두 번째");
   assert.equal(after.docs[1]?.title, "새 결정");
+  assert.equal(after.docs[2]?.title, "과거 결정");
   const research = join(root, "docs", "research");
   await mkdir(research);
   await writeFile(join(research,"unrelated.md"), "다른 자료");
   await writeFile(join(research,"2026-12-12-zm-os-product-planning.md"), "# 기획 자료\n공개 사례");
   const added = await library(root, root);
-  assert.deepEqual(added.docs.map(d => d.id), ["policies","planning-guide","DEC-0002"]);
+  assert.deepEqual(added.docs.map(d => d.id), ["policies","planning-guide","DEC-0003","DEC-0002"]);
 });
 
 test("문서 조회는 로컬 동일 출처의 읽기 요청만 허용한다", async t => {

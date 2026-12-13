@@ -119,14 +119,14 @@ export function Desktop({ state, dispatch, user, ready, busy, testMode, onOpen, 
     dispatch({ type: "rect", id: win.id, rect: fitRect(rect, bounds.width, bounds.height) });
   };
 
-  return <main className={`os-desktop${interacting ? " os-interacting" : ""}`} data-wallpaper={preferences.data.wallpaper} aria-label="zm-os 데스크톱">
-    <h1 className="sr-only">zm-os 데스크톱</h1>
+  return <main className={`os-desktop${interacting ? " os-interacting" : ""}`} data-wallpaper={preferences.data.wallpaper} aria-label="Eekoo 데스크톱">
+    <h1 className="sr-only">Eekoo 데스크톱</h1>
     <div className="os-workspace" ref={workspace}>
       <div className="os-wallpaper" onClick={() => setMenu(false)} aria-hidden="true" />
       <DesktopIcons key={user?.id ?? "guest"} apps={apps} width={bounds.width} height={bounds.height} ready={ready}
         preferences={preferences.data} editable={sync.canEdit()} onChange={value=>sync.edit(value)}
         title={title} icon={id=><AppIcon app={id}/>} onOpen={open} onShowDesktop={()=>dispatch({type:"desktop"})}/>
-      {testMode && <p className="os-environment">zm-os <span>로컬 시험 환경</span></p>}
+      {testMode && <p className="os-environment">Eekoo <span>로컬 시험 환경</span></p>}
       {!ready && <p className="os-connecting" role="status">서비스에 연결하고 있습니다…</p>}
       <div className="os-window-layer">
         {state.windows.map(win => {
@@ -158,12 +158,12 @@ export function Desktop({ state, dispatch, user, ready, busy, testMode, onOpen, 
     </div>
     {menu && <div className="os-menu-scrim" onClick={() => setMenu(false)} aria-hidden="true" />}
     {menu && <nav className="os-start-menu" aria-label="시작 메뉴 앱">
-      <header><strong>zm-os</strong><span>{user ? user.operator ? "운영자" : "사용자" : "방문자"}</span></header>
+      <header><strong>Eekoo</strong><span>{user ? user.operator ? "운영자" : "사용자" : "방문자"}</span></header>
       {apps.map(app => <button key={app} onClick={() => open(app)}><AppIcon app={app}/><span>{title(app)}</span></button>)}
       {user && <button className="os-menu-logout" disabled={busy} onClick={() => { setMenu(false); onLogout(); }}>로그아웃</button>}
     </nav>}
     <footer className="os-taskbar" aria-label="작업표시줄">
-      <button className="os-start" aria-label="시작 메뉴" aria-expanded={menu} onClick={() => setMenu(value => !value)}><span aria-hidden="true">⊞</span><span className="os-start-label">zm-os</span></button>
+      <button className="os-start" aria-label="시작 메뉴" aria-expanded={menu} onClick={() => setMenu(value => !value)}><span aria-hidden="true">⊞</span><span className="os-start-label">Eekoo</span></button>
       <nav className="os-pinned" aria-label="시스템 앱 바로가기">{apps.map(app => <button key={app} disabled={!ready} aria-label={app === "account" && !user ? "로그인" : navigationTitles[app]} title={title(app)} onClick={() => open(app)}><AppIcon app={app}/></button>)}</nav>
       <nav className="os-running" aria-label="열린 창">{state.windows.map(win => <button key={win.id} className={state.active === win.id && !win.minimized ? "is-active" : ""} aria-label={`${win.title} 창 전환`} aria-pressed={state.active === win.id && !win.minimized} title={win.title} onClick={() => win.id === state.active && !win.minimized ? dispatch({ type: "minimize", id: win.id }) : activate(win.id)}><AppIcon app={win.system ?? "app"}/><span>{win.title}</span></button>)}</nav>
       <div className="os-tray">{busy && <span className="os-busy" role="status">처리 중…</span>}<time dateTime={now.toISOString()}><span>{now.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false })}</span><span>{now.toLocaleDateString("ko-KR", { month: "2-digit", day: "2-digit" })}</span></time><button className="os-show-desktop" aria-label="바탕화면 보기" title="바탕화면 보기" onClick={() => dispatch({ type: "desktop" })}/></div>

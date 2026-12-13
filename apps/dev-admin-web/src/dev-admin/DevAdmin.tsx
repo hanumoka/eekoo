@@ -143,7 +143,7 @@ export default function DevAdmin() {
     };
   }, []);
   useEffect(() => {
-    document.title = title + " · zm-os 개발 문서";
+    document.title = title + " · Eekoo 개발 문서";
     window.scrollTo(0, 0);
   }, [title, planningRoute]);
   useEffect(() => {
@@ -177,7 +177,7 @@ export default function DevAdmin() {
     <a href="#dv-content" className="skip-link" onClick={e => { e.preventDefault(); document.getElementById("dv-content")?.focus(); }}>본문으로 건너뛰기</a>
     {drawer && <button className="dv-shade" aria-label="메뉴 닫기" onClick={() => setDrawer(false)} />}
     <aside className={"dv-side" + (drawer ? " is-open" : "")}>
-      <a href="#domains" className="dv-logo" onClick={() => setDrawer(false)}><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />zm-os <span>DEV</span></a>
+      <a href="#domains" className="dv-logo" onClick={() => setDrawer(false)}><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />Eekoo <span>DEV</span></a>
       <nav aria-label="개발 문서">
         {navigation.map(n => <div key={n.id}>
           {n.section && <small>{n.section}</small>}
@@ -190,7 +190,7 @@ export default function DevAdmin() {
       <div className="dv-bottom">
         <a href="/preview"><IconLayoutDashboard size={18} />클라이언트 시안<IconArrowUpRight size={16} /></a>
         <a href="/admin/"><IconCommand size={18} />운영 Admin<IconArrowUpRight size={16} /></a>
-        <div><IconGitBranch size={16} />zm-os <span>로컬</span></div>
+        <div><IconGitBranch size={16} />eekoo <span>로컬</span></div>
       </div>
     </aside>
     <div className="dv-work">
@@ -212,7 +212,7 @@ export default function DevAdmin() {
           <p>zm-docs 위치가 다르면 ZM_DOCS_ROOT를 지정하고 다시 시작하세요. 다이어그램 파일은 JSON 형식도 확인하세요.</p>
           {data.missing.map(path => <div key={path}>{path}</div>)}</details>}
         {content()}
-        <footer className="dv-footer"><IconFileDescription size={16} />zm-docs · zm-os<span>{docs.length}개 문서</span><span>읽기 전용</span></footer>
+        <footer className="dv-footer"><IconFileDescription size={16} />zm-docs · eekoo<span>{docs.length}개 문서</span><span>읽기 전용</span></footer>
       </main>
     </div>
     {search && <Lookup docs={docs} close={() => setSearch(false)} onPick={() => { setLookupKey(v => v+1); setSearch(false); }} />}

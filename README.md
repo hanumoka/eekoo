@@ -1,4 +1,4 @@
-# zm-os
+# Eekoo
 
 하나의 pnpm 워크스페이스에서 [React 앱 세 개와 NestJS API 한 개](docs/02-decisions/adr-0050-separate-web-apps.md)를 개발합니다. 웹을 먼저 완성하고 Android 구현·검증은 이후에 진행합니다. 실제 OAuth 및 남은 인수 조건은 [웹 완료 검증 목록](docs/01-architecture/web-completion-checklist.md)에서 확인합니다.
 
@@ -64,7 +64,7 @@ pnpm turbo build
 pnpm + Turborepo 모노레포다 (SRV-00, 2026-05-26).
 
 ```
-zm-os/
+eekoo/
 ├── apps/web/             # Next.js 앱 (App Router)
 │   ├── src/app/          # 페이지 + route handlers
 │   ├── src/components/   # desktop / store / ui
