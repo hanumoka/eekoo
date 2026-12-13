@@ -63,9 +63,10 @@ export function ChatTrigger({ target, counts, onOpen, label = "AI 대화", compa
   </button>;
 }
 
-export function ChatDrawer({ target, docs, onClose, onApplied, onSummaryChange }: {
+export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied, onSummaryChange }: {
   target: ChatTarget;
   docs: Source[];
+  totalThreads?: number;
   onClose: () => void;
   onApplied: () => void;
   onSummaryChange: () => void;
@@ -73,6 +74,8 @@ export function ChatDrawer({ target, docs, onClose, onApplied, onSummaryChange }
   const [thread, setThread] = useState<ChatThread | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [mode, setMode] = useState<ChatMode>("ask");
   const [engine, setEngine] = useState<ChatEngine>(() => {
@@ -90,6 +93,7 @@ export function ChatDrawer({ target, docs, onClose, onApplied, onSummaryChange }
     let active = true;
     setLoading(true);
     setError("");
+    setConfirmClear(false);
     fetch("/dev-admin/chat/thread?key=" + encodeURIComponent(target.key), { headers: HEADERS, cache: "no-store" })
       .then(async res => {
         if (!res.ok) throw new Error("대화 기록을 불러오지 못했습니다.");
@@ -124,6 +128,7 @@ export function ChatDrawer({ target, docs, onClose, onApplied, onSummaryChange }
     if (!prompt || sending) return;
     setSending(true);
     setError("");
+    setConfirmClear(false);
     setInput("");
     const optimistic: ChatMessage = {
       id: "pending-" + Date.now(), role: "user", mode, engine, text: prompt, createdAt: new Date().toISOString(),
@@ -162,15 +167,32 @@ export function ChatDrawer({ target, docs, onClose, onApplied, onSummaryChange }
     await fetch("/dev-admin/chat/cancel", { method: "POST", headers: HEADERS }).catch(() => {});
   }
 
-  async function clearThread() {
-    if (!thread?.messages.length || sending) return;
-    if (!window.confirm("이 단락의 대화 기록과 연결된 AI 세션을 초기화할까요?")) return;
-    await fetch("/dev-admin/chat/thread?key=" + encodeURIComponent(target.key), { method: "DELETE", headers: HEADERS });
-    setThread(null);
-    onSummaryChange();
+  async function clearThread(scope: "current" | "all") {
+    if (sending || clearing) return;
+    setClearing(true);
+    setError("");
+    try {
+      const url = scope === "all"
+        ? "/dev-admin/chat/threads"
+        : "/dev-admin/chat/thread?key=" + encodeURIComponent(target.key);
+      const res = await fetch(url, { method: "DELETE", headers: HEADERS });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({})) as { error?: string };
+        throw new Error(data.error ?? "대화 비우기에 실패했습니다.");
+      }
+      setThread(null);
+      setConfirmClear(false);
+      onSummaryChange();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "대화 비우기에 실패했습니다.");
+    } finally {
+      setClearing(false);
+    }
   }
 
   const messages = thread?.messages ?? [];
+  const canClearCurrent = messages.length > 0 || Boolean(error);
+  const canClearAny = canClearCurrent || totalThreads > 0;
   return <aside className="dv-chat" aria-label="단락별 AI 대화">
     <header className="dv-chat-head">
       <div className="dv-chat-title">
@@ -179,8 +201,17 @@ export function ChatDrawer({ target, docs, onClose, onApplied, onSummaryChange }
         {target.docPath && <small className="dv-mono">{target.docPath}</small>}
       </div>
       <div className="dv-chat-actions">
-        {messages.length > 0 && <button type="button" onClick={clearThread} disabled={sending} title="대화 초기화" aria-label="대화 초기화"><IconTrash size={16} /></button>}
-        <button type="button" onClick={onClose} title="닫기 (Esc)" aria-label="채팅 닫기"><IconX size={18} /></button>
+        <button
+          type="button"
+          className="dv-chat-clear-btn"
+          onClick={() => setConfirmClear(v => !v)}
+          disabled={sending || clearing || !canClearAny}
+          aria-expanded={confirmClear}
+          title="대화 기록과 연결된 AI 세션을 비웁니다"
+        >
+          <IconTrash size={14} /><span>대화 비우기</span>
+        </button>
+        <button type="button" className="dv-chat-icon-btn" onClick={onClose} title="닫기 (Esc)" aria-label="채팅 닫기"><IconX size={18} /></button>
       </div>
     </header>
 
@@ -193,6 +224,15 @@ export function ChatDrawer({ target, docs, onClose, onApplied, onSummaryChange }
       </div>
       {thread?.sessions[engine] && <span className="dv-chat-session" title="같은 단락에서 이전 대화를 이어갑니다"><IconCheck size={13} />세션 연결됨</span>}
     </div>
+
+    {confirmClear && <div className="dv-chat-confirm" role="region" aria-label="대화 비우기 확인">
+      <p>대화 기록과 연결된 AI 세션을 비울까요?</p>
+      <div className="dv-chat-confirm-actions">
+        {canClearCurrent && <button type="button" className="is-danger" disabled={clearing} onClick={() => void clearThread("current")}>이 단락 비우기</button>}
+        {(totalThreads > 1 || (!canClearCurrent && totalThreads > 0)) && <button type="button" className={canClearCurrent ? "is-danger-outline" : "is-danger"} disabled={clearing} onClick={() => void clearThread("all")}>전체 비우기 ({totalThreads}개)</button>}
+        <button type="button" className="is-cancel" disabled={clearing} onClick={() => setConfirmClear(false)}>취소</button>
+      </div>
+    </div>}
 
     <div className="dv-chat-list" ref={listRef}>
       {loading && <p className="dv-chat-empty">대화 기록을 불러오는 중…</p>}

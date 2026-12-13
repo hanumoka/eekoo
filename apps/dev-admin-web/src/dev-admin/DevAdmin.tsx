@@ -246,6 +246,7 @@ export default function DevAdmin() {
     {chatTarget && <ChatDrawer
       target={chatTarget}
       docs={docs}
+      totalThreads={Object.keys(chatCounts).length}
       onClose={() => setChatTarget(null)}
       onApplied={() => { reload(); bumpChat(v => v + 1); }}
       onSummaryChange={() => bumpChat(v => v + 1)}

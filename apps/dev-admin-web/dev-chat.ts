@@ -341,6 +341,17 @@ export function createChatMiddleware(dir = storeDir, hub = hubRoot(project), rep
         sendJson(res, 200, { ok: true });
         return;
       }
+      if (req.method === "DELETE" && pathname === "/dev-admin/chat/threads") {
+        const entries = await readdir(dir).catch(() => [] as string[]);
+        let deleted = 0;
+        for (const name of entries) {
+          if (!name.startsWith("thread-") || !name.endsWith(".json")) continue;
+          await rm(join(dir, name), { force: true });
+          deleted++;
+        }
+        sendJson(res, 200, { ok: true, deleted });
+        return;
+      }
       if (req.method === "POST" && pathname === "/dev-admin/chat/cancel") {
         if (active) {
           active.cancelled = true;

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
 import { library, serveLibrary } from "../dev-library.ts";
-import { createChatMiddleware, parseCliJson } from "../dev-chat.ts";
+import { createChatMiddleware, parseCliJson, threadFile } from "../dev-chat.ts";
 import { domains, endpoints, planningSections, sections, sectionIndex, subsections } from "../src/dev-admin/model.ts";
 
 test("도메인 이름과 분류는 설계 표에서 가져오고 이후 절의 표를 섞지 않는다", () => {
@@ -138,4 +138,15 @@ test("단락별 로컬 채팅 API는 동일 출처 헤더를 검사하고 agy·c
     ].join("\n")),
     { text: "코덱스 응답", sessionId: "t-1", isError: false },
   );
+
+  await writeFile(threadFile(dir, "k1"), JSON.stringify({ key: "k1", title: "T1", docPath: "", sessions: {}, messages: [{ id: "m1" }], updatedAt: "2026-12-13T00:00:00Z" }));
+  await writeFile(threadFile(dir, "k2"), JSON.stringify({ key: "k2", title: "T2", docPath: "", sessions: {}, messages: [{ id: "m2" }], updatedAt: "2026-12-13T00:00:00Z" }));
+  assert.equal((await fetch(base + "/thread?key=k1", { method: "DELETE", headers })).status, 200);
+  const afterOne = await (await fetch(base + "/threads", { headers })).json();
+  assert.deepEqual(Object.keys(afterOne.threads), ["k2"]);
+  const clearAllRes = await fetch(base + "/threads", { method: "DELETE", headers });
+  assert.equal(clearAllRes.status, 200);
+  assert.equal((await clearAllRes.json()).deleted, 1);
+  const afterAll = await (await fetch(base + "/threads", { headers })).json();
+  assert.deepEqual(afterAll.threads, {});
 });
