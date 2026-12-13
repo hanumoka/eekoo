@@ -12,9 +12,18 @@ export type Views = {
   cases: { title: string; source: string; heading: string; note: string; steps: [string,string][] }[];
   services: { label: string; tech: string; icon: string; path: string; href: string; body: string }[];
 };
+export type HtmlArtifact = {
+  name: string;
+  title: string;
+  path: string;
+  href: string;
+  kind: "wireframe" | "report";
+  date: string;
+};
 export type Library = {
   views?: Views;
   docs: Source[];
+  artifacts?: HtmlArtifact[];
   missing: string[];
   modified: number;
 };

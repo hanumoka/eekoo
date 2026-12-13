@@ -12,6 +12,8 @@ const guide = "docs/research/2026-12-12-zm-os-product-planning.md";
 const decisions = "docs/governance/decisions/";
 const apiDoc = "docs/01-architecture/platform-api-trial.md";
 const viewFile = "docs/01-architecture/dev-admin-views.json";
+const artifactDir = "human-docs/artifacts/html/";
+const artifactNameRe = /^(?:zm-os|eekoo)-[\w-]+\.html$/;
 const id = z.number().int().positive();
 const viewSchema = z.object({
   positions: z.array(z.tuple([id, id.max(3), id.max(50)])).min(1),
@@ -77,14 +79,63 @@ export async function library(hub: string, repo: string): Promise<Library> {
     try { views = viewSchema.parse(JSON.parse(viewData.body)); }
     catch { missing.push(viewFile); }
   }
-  return { docs: pages.filter((item): item is Source => !!item), views, missing: missing.sort(), modified };
+  const htmlFiles = await readdir(join(hub, artifactDir)).catch(() => [] as string[]);
+  const artifacts = (await Promise.all(
+    htmlFiles.filter(name => artifactNameRe.test(name)).sort().map(async name => {
+      try {
+        const full = join(hub, artifactDir, name);
+        const head = (await readFile(full, "utf8")).slice(0, 2000);
+        const title = head.match(/<title>([^<]+)<\/title>/i)?.[1]?.trim() || name.replace(/\.html$/, "");
+        const info = await stat(full);
+        return {
+          name,
+          title,
+          path: artifactDir + name,
+          href: "/dev-admin/artifact/" + name,
+          kind: name.includes("wireframe") ? "wireframe" as const : "report" as const,
+          date: info.mtime.toISOString().slice(0, 10),
+        };
+      } catch {
+        return null;
+      }
+    }),
+  )).filter((item): item is NonNullable<typeof item> => item !== null);
+  return { docs: pages.filter((item): item is Source => !!item), views, artifacts, missing: missing.sort(), modified };
 }
 
 const local = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 export const serveLibrary: Connect.NextHandleFunction = async (req, res, next) => {
   // Keep the original document URL, including query strings and browser-side hash links.
-  if (req.url?.split("?")[0] === "/dev-admin") req.url = req.url.replace("/dev-admin", "/dev-admin/");
-  if (req.url?.split("?")[0] !== "/dev-admin/library.json") return next();
+  const pathname = req.url?.split("?")[0] ?? "";
+  if (pathname === "/dev-admin") req.url = req.url!.replace("/dev-admin", "/dev-admin/");
+  if (pathname.startsWith("/dev-admin/artifact/")) {
+    const host = req.headers.host ?? "";
+    const fileName = pathname.slice("/dev-admin/artifact/".length);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (req.method !== "GET" || !local.has(req.socket.remoteAddress ?? "") ||
+        !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host) ||
+        (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") ||
+        !artifactNameRe.test(fileName)) {
+      res.writeHead(403).end();
+      return;
+    }
+    try {
+      const base = await realpath(join(hubRoot(project), artifactDir));
+      const full = await realpath(join(base, fileName));
+      if (relative(base, full).startsWith("..") || full !== join(base, fileName)) {
+        res.writeHead(403).end();
+        return;
+      }
+      const html = await readFile(full, "utf8");
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(html);
+    } catch {
+      res.writeHead(404).end();
+    }
+    return;
+  }
+  if (pathname !== "/dev-admin/library.json") return next();
   const host = req.headers.host ?? "";
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");

@@ -1,9 +1,12 @@
-import { useState, type ReactNode } from "react";
+import { isValidElement, useState, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { IconArrowRight, IconChevronRight, IconCopy, IconFileText, IconSearch } from "@tabler/icons-react";
 import { endpoints, match, sections, sectionIndex, type Source } from "./model";
 import { ChatTrigger, type ChatSummary, type ChatTarget } from "./ChatDrawer";
+import { BacklinksBar } from "./OntologyMap";
+import { extractRelatedDecisions, type OntologyGraph } from "./ontology";
+import { MermaidBlock, RichTable, WireframeBlock } from "./RichBlocks";
 
 const status: Record<string, string> = {
   accepted: "확정", proposed: "제안", superseded: "대체됨", rejected: "기각", deprecated: "종료",
@@ -31,8 +34,16 @@ export function Reader({ body, docs = [], source, components }: {
   return <div className="dv-md"><Markdown remarkPlugins={[remarkGfm]} skipHtml components={{
     a: ({ href, children }) => link(href, children),
     img: ({ alt }) => <span>{alt}</span>,
-    table: ({ children }) => <div className="dv-table"><table>{children}</table></div>,
-    pre: ({ children }) => <details><summary>원문 코드 보기</summary><pre>{children}</pre></details>,
+    table: ({ children }) => <RichTable>{children}</RichTable>,
+    pre: ({ children }) => {
+      if (isValidElement<{ className?: string; children?: ReactNode }>(children)) {
+        const cls = children.props.className ?? "";
+        const raw = String(children.props.children ?? "").replace(/\n$/, "");
+        if (/\blanguage-mermaid\b/.test(cls)) return <MermaidBlock code={raw} />;
+        if (/\blanguage-wireframe\b/.test(cls)) return <WireframeBlock code={raw} />;
+      }
+      return <details><summary>원문 코드 보기</summary><pre>{children}</pre></details>;
+    },
     ...components,
   }}>{body}</Markdown></div>;
 }
@@ -50,8 +61,8 @@ function Filter({ value, onChange, label }: { value: string; onChange: (value: s
 }
 function Empty() { return <p className="dv-empty">일치하는 항목이 없습니다.</p>; }
 
-export function Documents({ source, docs, selected, archiveStart, counts = {}, onChat = () => {} }: {
-  source: Source; docs: Source[]; selected: number; archiveStart?: number; counts?: ChatSummary; onChat?: (t: ChatTarget) => void;
+export function Documents({ source, docs, selected, archiveStart, graph, counts = {}, onChat = () => {} }: {
+  source: Source; docs: Source[]; selected: number; archiveStart?: number; graph?: OntologyGraph; counts?: ChatSummary; onChat?: (t: ChatTarget) => void;
 }) {
   const [filter, setFilter] = useState("");
   const entries = sections(source.body).map((s, i) => ({ ...s, i }));
@@ -86,10 +97,15 @@ export function Documents({ source, docs, selected, archiveStart, counts = {}, o
             title: `${source.title} · ${focused.title}`,
             docPath: source.path,
             sectionTitle: focused.title,
-            excerpt: `## ${focused.title}\n${focused.text}`,
+            excerpt: (() => {
+              const rel = extractRelatedDecisions(focused.text, docs);
+              const relNote = rel.length ? `\n\n[연결된 관련 결정]\n${rel.map(d => `- ${d.id} (${d.status ?? ""}): ${d.title}`).join("\n")}` : "";
+              return `## ${focused.title}\n${focused.text}${relNote}`;
+            })(),
           }} counts={counts} onOpen={onChat} label="AI 대화" />
         </div>
         <Reader body={focused.text} docs={docs} source={source} />
+        {graph && <BacklinksBar docId={source.id} graph={graph} />}
         <SourceLine source={source} />
         {entries[focused.i + 1] && !filter && <a className="dv-next" href={"#" + source.id + "/" + (focused.i+1)}>
           다음 절 · {entries[focused.i + 1]?.title}<IconArrowRight size={16} /></a>}
@@ -98,8 +114,8 @@ export function Documents({ source, docs, selected, archiveStart, counts = {}, o
   </>;
 }
 
-export function Decisions({ docs, selected, counts = {}, onChat = () => {} }: {
-  docs: Source[]; selected: string; counts?: ChatSummary; onChat?: (t: ChatTarget) => void;
+export function Decisions({ docs, selected, graph, counts = {}, onChat = () => {} }: {
+  docs: Source[]; selected: string; graph?: OntologyGraph; counts?: ChatSummary; onChat?: (t: ChatTarget) => void;
 }) {
   const [filter, setFilter] = useState("");
   const entries = docs.filter(d => d.id.startsWith("DEC-"));
@@ -128,6 +144,7 @@ export function Decisions({ docs, selected, counts = {}, onChat = () => {} }: {
           }} counts={counts} onOpen={onChat} label="AI 대화" />
         </div>
         <Reader body={focused.body.replace(/^# [^\n]*\n/, "")} docs={docs} source={focused} />
+        {graph && <BacklinksBar docId={focused.id} graph={graph} />}
         <SourceLine source={focused} />
       </article> : <Empty />}
     </div>

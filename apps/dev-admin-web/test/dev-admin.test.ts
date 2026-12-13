@@ -9,6 +9,8 @@ import { buildCliInvocation, createChatMiddleware, parseCliJson, parseStreamLine
 import { createGitMiddleware } from "../dev-git.ts";
 import { extractInlineSkill, loadCapabilities, parseFrontmatter } from "../dev-chat-capabilities.ts";
 import { domains, endpoints, planningSections, sections, sectionIndex, subsections } from "../src/dev-admin/model.ts";
+import { buildOntology } from "../src/dev-admin/ontology.ts";
+import { parseWireframe } from "../src/dev-admin/RichBlocks.tsx";
 
 test("도메인 이름과 분류는 설계 표에서 가져오고 이후 절의 표를 섞지 않는다", () => {
   const rows = domains([
@@ -226,4 +228,25 @@ test("로컬 Git 미들웨어는 경로 이탈을 차단하고 diff와 상태 �
   const st = await stRes.json();
   assert.equal(st.repos.length, 2);
   assert.equal((await fetch(base + "/diff?repo=zm-docs&path=../secret.txt", { headers })).status, 400);
+});
+
+test("온톨로지 분석기는 문서 위계·역링크·정합성 점검과 와이어프레임 문법을 해석한다", () => {
+  const sampleDocs = [
+    { id: "requirements", path: "docs/projects/eekoo/requirements.md", title: "제품 기획", date: "2026-12-13", body: "# 기획\n## 매니페스트\nDEC-0001과 DEC-0002를 따른다. [정책](policies.md#없는절)" },
+    { id: "policies", path: "docs/projects/eekoo/policies.md", title: "운영 정책", date: "2026-12-13", body: "# 정책\n## 계정\n규칙" },
+    { id: "DEC-0001", path: "docs/governance/decisions/DEC-0001.md", title: "확정 결정", date: "2026-12-12", status: "accepted", body: "본문" },
+    { id: "DEC-0002", path: "docs/governance/decisions/DEC-0002.md", title: "옛 결정", date: "2026-12-10", status: "superseded", body: "본문" },
+    { id: "DEC-0003", path: "docs/governance/decisions/DEC-0003.md", title: "미인용 결정", date: "2026-12-13", status: "accepted", body: "본문" },
+  ];
+  const g = buildOntology(sampleDocs, []);
+  assert.ok((g.outgoing.get("DEC-0001") ?? []).some(r => r.to === "requirements"));
+  assert.ok((g.incoming.get("requirements") ?? []).some(r => r.from === "DEC-0001"));
+  assert.ok(g.lint.some(l => l.kind === "uncited-decision" && l.sourceId === "DEC-0003"));
+  assert.ok(g.lint.some(l => l.kind === "superseded-citation" && l.targetId === "DEC-0002"));
+  assert.ok(g.lint.some(l => l.kind === "broken-anchor" && l.sourceId === "requirements"));
+
+  const wf = parseWireframe("title: 시험 화면\nnav: 홈 | 스튜디오\ncard: 카드1 | 설명1\ncard: 카드2 | 설명2\nactions: [저장*] [취소]");
+  assert.equal(wf.title, "시험 화면");
+  assert.equal(wf.blocks.length, 3);
+  assert.equal(wf.blocks[1]?.kind, "cards");
 });

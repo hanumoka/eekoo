@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   IconArrowUpRight, IconBook2, IconChevronRight, IconCode, IconCommand, IconFileDescription,
-  IconFileDiff, IconFileText, IconGitBranch, IconHistory, IconLayoutDashboard, IconListDetails, IconMenu2,
+  IconFileDiff, IconFileText, IconGitBranch, IconHierarchy3, IconHistory, IconLayoutDashboard, IconListDetails, IconMenu2,
   IconMessageCircle, IconRefresh, IconRoute, IconSearch, IconSettings2, IconSitemap, IconVectorTriangle, IconX,
 } from "@tabler/icons-react";
 import { domains, endpoints, match, sections, type Library, type Source } from "./model";
@@ -11,10 +11,13 @@ import { Planning } from "./Planning";
 import { Scenarios, SystemView } from "./Diagrams";
 import { ChatDrawer, type ChatSummary, type ChatTarget } from "./ChatDrawer";
 import { GitPanel } from "./GitPanel";
+import { OntologyMap } from "./OntologyMap";
+import { buildOntology } from "./ontology";
 import "./dev.css";
 
 const navigation = [
   { id: "requirements", title: "제품 기획", icon: IconFileText, section: "프로젝트" },
+  { id: "ontology", title: "문서 체계도", icon: IconHierarchy3 },
   { id: "domains", title: "도메인 지도", icon: IconVectorTriangle },
   { id: "policies", title: "운영 정책", icon: IconSettings2 },
   { id: "cases", title: "유스케이스", icon: IconRoute },
@@ -152,7 +155,8 @@ export default function DevAdmin() {
   const docs = data?.docs ?? [];
   const loaded = !!data;
   const doc = (id: string) => docs.find(d => d.id === id);
-  const map = domains(doc("architecture")?.body ?? "");
+  const map = useMemo(() => domains(doc("architecture")?.body ?? ""), [docs]);
+  const ontology = useMemo(() => buildOntology(docs, map), [docs, map]);
   useEffect(() => {
     const changed = () => { setRoute(location.hash); setDrawer(false); setSearch(false); };
     const shortcut = (e: KeyboardEvent) => {
@@ -188,15 +192,16 @@ export default function DevAdmin() {
   function content() {
     if (!data) return <div className="dv-empty">{error ? "로컬 개발 서버에서 /dev-admin을 열어 주세요." : "문서를 읽고 있습니다…"}</div>;
     const chatProps = { counts: chatCounts, onChat: setChatTarget };
+    if (key === "ontology") return <OntologyMap graph={ontology} docs={docs} artifacts={data.artifacts} {...chatProps} />;
     if (key === "system" && data.views) return <SystemView services={data.views.services} />;
     if (key === "cases" && data.views) return <Scenarios key={selected} selected={Number(selected)} docs={docs} cases={data.views.cases} />;
-    if (key === "history") return <Decisions key={lookupKey} docs={docs} selected={selected} {...chatProps} />;
+    if (key === "history") return <Decisions key={lookupKey} docs={docs} selected={selected} graph={ontology} {...chatProps} />;
     if (key === "api" && doc("api")) return <ApiBrowser key={lookupKey} source={doc("api")!} selected={Number(selected)} />;
     if (item.id === "requirements" && doc("requirements")) {
       return <Planning key={lookupKey} source={doc("requirements")!} docs={docs} selected={key === "planning-guide" ? "guide" : selected} {...chatProps} />;
     }
     const source = doc(key);
-    if (source) return <Documents key={key + lookupKey} source={source} selected={selected ? Number(selected) : 1} docs={docs} {...chatProps} />;
+    if (source) return <Documents key={key + lookupKey} source={source} selected={selected ? Number(selected) : 1} docs={docs} graph={ontology} {...chatProps} />;
     if (item.id === "domains" && map.length && data.views) return <DomainMap items={map} selected={Number(selected)} views={data.views} {...chatProps} />;
     return <div className="dv-empty">이 화면의 원본을 찾지 못했습니다. 문서 경로와 표의 제목을 확인해 주세요.</div>;
   }
@@ -211,6 +216,7 @@ export default function DevAdmin() {
           <a href={"#" + n.id} onClick={() => setDrawer(false)} aria-current={item.id === n.id ? "page" : undefined}>
             <n.icon size={19} />{n.title}
             {n.id === "domains" && <span>{map.length || "–"}</span>}
+            {n.id === "ontology" && ontology.lint.length > 0 && <span>{ontology.lint.length}</span>}
           </a>
         </div>)}
       </nav>
