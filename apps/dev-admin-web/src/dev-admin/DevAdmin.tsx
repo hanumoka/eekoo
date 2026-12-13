@@ -12,8 +12,8 @@ import { Scenarios, SystemView } from "./Diagrams";
 import "./dev.css";
 
 const navigation = [
-  { id: "domains", title: "도메인 지도", icon: IconVectorTriangle, section: "프로젝트" },
-  { id: "requirements", title: "제품 기획", icon: IconFileText },
+  { id: "requirements", title: "제품 기획", icon: IconFileText, section: "프로젝트" },
+  { id: "domains", title: "도메인 지도", icon: IconVectorTriangle },
   { id: "policies", title: "운영 정책", icon: IconSettings2 },
   { id: "cases", title: "유스케이스", icon: IconRoute },
   { id: "system", title: "아키텍처", icon: IconSitemap, section: "설계" },
@@ -122,7 +122,7 @@ export default function DevAdmin() {
   const menu = key === "architecture" ? "system" : key === "planning-guide" ? "requirements" : key;
   const item = navigation.find(n => n.id === menu) ?? navigation[0]!;
   const title = key === "architecture" ? "아키텍처 원문" : item.title;
-  const planningRoute = menu === "requirements" ? route : "";
+  const planningRoute = item.id === "requirements" ? route : "";
   const docs = data?.docs ?? [];
   const loaded = !!data;
   const doc = (id: string) => docs.find(d => d.id === id);
@@ -165,7 +165,7 @@ export default function DevAdmin() {
     if (key === "cases" && data.views) return <Scenarios key={selected} selected={Number(selected)} docs={docs} cases={data.views.cases} />;
     if (key === "history") return <Decisions key={lookupKey} docs={docs} selected={selected} />;
     if (key === "api" && doc("api")) return <ApiBrowser key={lookupKey} source={doc("api")!} selected={Number(selected)} />;
-    if (menu === "requirements" && doc("requirements")) {
+    if (item.id === "requirements" && doc("requirements")) {
       return <Planning key={lookupKey} source={doc("requirements")!} docs={docs} selected={key === "planning-guide" ? "guide" : selected} />;
     }
     const source = doc(key);
@@ -177,7 +177,7 @@ export default function DevAdmin() {
     <a href="#dv-content" className="skip-link" onClick={e => { e.preventDefault(); document.getElementById("dv-content")?.focus(); }}>본문으로 건너뛰기</a>
     {drawer && <button className="dv-shade" aria-label="메뉴 닫기" onClick={() => setDrawer(false)} />}
     <aside className={"dv-side" + (drawer ? " is-open" : "")}>
-      <a href="#domains" className="dv-logo" onClick={() => setDrawer(false)}><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />Eekoo <span>DEV</span></a>
+      <a href="#requirements" className="dv-logo" onClick={() => setDrawer(false)}><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />Eekoo <span>DEV</span></a>
       <nav aria-label="개발 문서">
         {navigation.map(n => <div key={n.id}>
           {n.section && <small>{n.section}</small>}
