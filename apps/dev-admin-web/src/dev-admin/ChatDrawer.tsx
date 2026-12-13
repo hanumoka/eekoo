@@ -7,7 +7,7 @@ import { Reader } from "./Documents";
 import type { Source } from "./model";
 import "./chat.css";
 
-export type ChatEngine = "agy" | "claude";
+export type ChatEngine = "agy" | "claude" | "codex";
 export type ChatMode = "ask" | "apply";
 export type ChatTarget = {
   key: string;
@@ -40,6 +40,7 @@ type ChatThread = {
 
 const HEADERS = { "X-ZM-View": "dev-admin" };
 const ENGINE_KEY = "eekoo:dev-admin:chat-engine";
+const ENGINE_LABEL: Record<ChatEngine, string> = { agy: "Antigravity", claude: "Claude", codex: "Codex" };
 const STARTERS = [
   "이 부분에서 빠졌거나 모호한 점 짚어줘",
   "기존 결정과 충돌하는 부분이 있는지 확인해 줘",
@@ -76,7 +77,7 @@ export function ChatDrawer({ target, docs, onClose, onApplied, onSummaryChange }
   const [mode, setMode] = useState<ChatMode>("ask");
   const [engine, setEngine] = useState<ChatEngine>(() => {
     const saved = localStorage.getItem(ENGINE_KEY);
-    return saved === "claude" ? "claude" : "agy";
+    return saved === "claude" || saved === "codex" ? saved : "agy";
   });
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
@@ -188,6 +189,7 @@ export function ChatDrawer({ target, docs, onClose, onApplied, onSummaryChange }
       <div className="dv-seg" role="group" aria-label="AI 엔진 선택">
         <button type="button" aria-pressed={engine === "agy"} disabled={sending} onClick={() => setEngine("agy")}>Antigravity</button>
         <button type="button" aria-pressed={engine === "claude"} disabled={sending} onClick={() => setEngine("claude")}>Claude</button>
+        <button type="button" aria-pressed={engine === "codex"} disabled={sending} onClick={() => setEngine("codex")}>Codex</button>
       </div>
       {thread?.sessions[engine] && <span className="dv-chat-session" title="같은 단락에서 이전 대화를 이어갑니다"><IconCheck size={13} />세션 연결됨</span>}
     </div>
@@ -202,7 +204,7 @@ export function ChatDrawer({ target, docs, onClose, onApplied, onSummaryChange }
       </div>}
       {messages.map(m => <article key={m.id} className={"dv-msg is-" + m.role + (m.error ? " is-error" : "")}>
         <div className="dv-msg-meta">
-          <span>{m.role === "user" ? "나" : m.engine === "agy" ? "Antigravity" : "Claude"}</span>
+          <span>{m.role === "user" ? "나" : ENGINE_LABEL[m.engine]}</span>
           <em className={"mode-" + m.mode}>{m.mode === "apply" ? "문서 반영" : "질문"}</em>
           {m.durationMs !== undefined && <small>{(m.durationMs / 1000).toFixed(1)}초</small>}
         </div>
@@ -218,7 +220,7 @@ export function ChatDrawer({ target, docs, onClose, onApplied, onSummaryChange }
         </div>}
       </article>)}
       {sending && <div className="dv-chat-busy" role="status">
-        <span>{engine === "agy" ? "Antigravity" : "Claude"}가 {mode === "apply" ? "문서를 수정" : "답변을 준비"}하는 중… {elapsed}초</span>
+        <span>{ENGINE_LABEL[engine]}가 {mode === "apply" ? "문서를 수정" : "답변을 준비"}하는 중… {elapsed}초</span>
         <button type="button" onClick={cancel}><IconPlayerStop size={14} />중단</button>
       </div>}
       {error && <p className="dv-chat-error" role="alert">{error}</p>}

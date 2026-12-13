@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
@@ -8,7 +9,7 @@ import type { Connect, Plugin } from "vite";
 import { z } from "zod";
 import { hubRoot } from "./dev-library";
 
-export type ChatEngine = "agy" | "claude";
+export type ChatEngine = "agy" | "claude" | "codex";
 export type ChatMode = "ask" | "apply";
 export type ChatMessage = {
   id: string;
@@ -42,7 +43,7 @@ const sendSchema = z.object({
   excerpt: z.string().max(8000).default(""),
   prompt: z.string().min(1).max(8000),
   mode: z.enum(["ask", "apply"]).default("ask"),
-  engine: z.enum(["agy", "claude"]).default("agy"),
+  engine: z.enum(["agy", "claude", "codex"]).default("agy"),
 });
 
 let active: { child: ChildProcess; key: string; engine: ChatEngine; mode: ChatMode; cancelled: boolean } | null = null;
@@ -145,6 +146,33 @@ function buildPrompt(
 
 export function parseCliJson(engine: ChatEngine, stdout: string): { text: string; sessionId?: string; isError?: boolean } {
   const lines = stdout.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (engine === "codex") {
+    let sessionId: string | undefined;
+    let finalText = "";
+    let lastAgentText = "";
+    let turnError = "";
+    for (const line of lines) {
+      if (!line.startsWith("{") || !line.endsWith("}")) continue;
+      try {
+        const obj = JSON.parse(line) as Record<string, unknown>;
+        if (obj.type === "thread.started" && typeof obj.thread_id === "string") sessionId = obj.thread_id;
+        if (obj.type === "item.completed" && obj.item && typeof obj.item === "object") {
+          const item = obj.item as Record<string, unknown>;
+          if (item.type === "agent_message" && typeof item.text === "string") {
+            lastAgentText = item.text.trim();
+            if (item.phase === "final_answer") finalText = lastAgentText;
+          }
+        }
+        if (obj.type === "turn.failed" && obj.error && typeof obj.error === "object") {
+          const err = obj.error as Record<string, unknown>;
+          if (typeof err.message === "string") turnError = err.message;
+        }
+      } catch { /* ignore non-json line */ }
+    }
+    const text = finalText || lastAgentText;
+    if (text) return { text, sessionId, isError: false };
+    return { text: turnError || stdout.trim() || "(Codex 응답을 해석하지 못했습니다.)", sessionId, isError: true };
+  }
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i]!;
     if (!line.startsWith("{") || !line.endsWith("}")) continue;
@@ -176,6 +204,16 @@ function killTree(child: ChildProcess): void {
   }
 }
 
+function resolveCodexBin(): string {
+  if (process.env.CODEX_BIN) return process.env.CODEX_BIN;
+  if (process.platform === "win32") {
+    const native = join(process.env.LOCALAPPDATA ?? "", "Programs", "OpenAI", "Codex", "bin", "codex.exe");
+    if (existsSync(native)) return native;
+    return "codex.exe";
+  }
+  return "codex";
+}
+
 async function runCli(
   engine: ChatEngine,
   mode: ChatMode,
@@ -188,7 +226,9 @@ async function runCli(
   const start = Date.now();
   const command = engine === "agy"
     ? (process.platform === "win32" ? "agy.exe" : "agy")
-    : (process.platform === "win32" ? "claude.exe" : "claude");
+    : engine === "claude"
+      ? (process.platform === "win32" ? "claude.exe" : "claude")
+      : resolveCodexBin();
   const args = engine === "agy"
     ? [
         "--output-format", "json",
@@ -198,16 +238,31 @@ async function runCli(
         ...(sessionId ? ["-r", sessionId] : []),
         "-p", prompt,
       ]
-    : [
-        "-p",
-        "--output-format", "json",
-        "--permission-mode", mode === "apply" ? "acceptEdits" : "plan",
-        ...(mode === "apply" ? ["--allowedTools", "Read,Edit,Write,Grep,Glob"] : []),
-        "--add-dir", repo,
-        ...(sessionId ? ["--resume", sessionId] : []),
-        "--",
-        prompt,
-      ];
+    : engine === "claude"
+      ? [
+          "-p",
+          "--output-format", "json",
+          "--permission-mode", mode === "apply" ? "acceptEdits" : "plan",
+          ...(mode === "apply" ? ["--allowedTools", "Read,Edit,Write,Grep,Glob"] : []),
+          "--add-dir", repo,
+          ...(sessionId ? ["--resume", sessionId] : []),
+          "--",
+          prompt,
+        ]
+      : sessionId
+        ? [
+            "exec",
+            "--sandbox", mode === "apply" ? "workspace-write" : "read-only",
+            "--add-dir", repo,
+            "resume", "--json",
+            "--", sessionId, prompt,
+          ]
+        : [
+            "exec", "--json",
+            "--sandbox", mode === "apply" ? "workspace-write" : "read-only",
+            "--add-dir", repo,
+            "--", prompt,
+          ];
 
   return await new Promise((resolve, reject) => {
     const child = spawn(command, args, {

@@ -130,4 +130,12 @@ test("단락별 로컬 채팅 API는 동일 출처 헤더를 검사하고 agy·c
     parseCliJson("claude", '{"session_id":"s-1","is_error":false,"result":"응답"}\n'),
     { text: "응답", sessionId: "s-1", isError: false },
   );
+  assert.deepEqual(
+    parseCliJson("codex", [
+      '{"type":"thread.started","thread_id":"t-1"}',
+      '{"type":"item.completed","item":{"id":"i0","type":"error","message":"deprecated warning"}}',
+      '{"type":"item.completed","item":{"id":"i1","type":"agent_message","text":"코덱스 응답","phase":"final_answer"}}',
+    ].join("\n")),
+    { text: "코덱스 응답", sessionId: "t-1", isError: false },
+  );
 });
