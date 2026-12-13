@@ -294,7 +294,7 @@ export function extractInlineSkill(
   engine: ChatEngine,
   skills: SkillInfo[],
 ): { skill?: SkillInfo; cleanPrompt: string } {
-  const m = prompt.trim().match(/^[/\$]([A-Za-z0-9_-]+)(?:\s+([\s\S]*))?$/);
+  const m = prompt.trim().match(/^[/$]([A-Za-z0-9_-]+)(?:\s+([\s\S]*))?$/);
   if (!m) return { cleanPrompt: prompt.trim() };
   const token = m[1]!;
   const found = skills.find(s => s.name === token && s.engines.includes(engine));
