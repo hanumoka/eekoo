@@ -1,0 +1,360 @@
+import { createHash, randomUUID } from "node:crypto";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Connect, Plugin } from "vite";
+import { z } from "zod";
+import { hubRoot } from "./dev-library";
+
+export type ChatEngine = "agy" | "claude";
+export type ChatMode = "ask" | "apply";
+export type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  mode: ChatMode;
+  engine: ChatEngine;
+  text: string;
+  createdAt: string;
+  durationMs?: number;
+  changedFiles?: string[];
+  error?: boolean;
+};
+export type ChatThread = {
+  key: string;
+  title: string;
+  docPath: string;
+  sessions: Partial<Record<ChatEngine, string>>;
+  messages: ChatMessage[];
+  updatedAt: string;
+};
+
+const project = fileURLToPath(new URL("../../", import.meta.url));
+const storeDir = join(project, ".dev-admin-chat");
+const local = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+
+const sendSchema = z.object({
+  key: z.string().min(1).max(160),
+  title: z.string().min(1).max(200),
+  docPath: z.string().max(240).default(""),
+  sectionTitle: z.string().max(200).default(""),
+  excerpt: z.string().max(8000).default(""),
+  prompt: z.string().min(1).max(8000),
+  mode: z.enum(["ask", "apply"]).default("ask"),
+  engine: z.enum(["agy", "claude"]).default("agy"),
+});
+
+let active: { child: ChildProcess; key: string; engine: ChatEngine; mode: ChatMode; cancelled: boolean } | null = null;
+
+function isAuthorized(req: IncomingMessage): boolean {
+  const host = req.headers.host ?? "";
+  if (!local.has(req.socket.remoteAddress ?? "")) return false;
+  if (!/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host)) return false;
+  if (req.headers.origin && !["http://" + host, "https://" + host].includes(req.headers.origin)) return false;
+  if (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return false;
+  return req.headers["x-zm-view"] === "dev-admin";
+}
+
+function sendJson(res: ServerResponse, status: number, payload: unknown): void {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.end(JSON.stringify(payload));
+}
+
+async function readBody(req: IncomingMessage, maxBytes = 65536): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    total += buf.length;
+    if (total > maxBytes) throw new Error("BODY_TOO_LARGE");
+    chunks.push(buf);
+  }
+  const text = Buffer.concat(chunks).toString("utf8").trim();
+  return text ? JSON.parse(text) : {};
+}
+
+export function threadFile(dir: string, key: string): string {
+  const hash = createHash("sha256").update(key).digest("hex").slice(0, 24);
+  return join(dir, `thread-${hash}.json`);
+}
+
+async function loadThread(dir: string, key: string): Promise<ChatThread | null> {
+  try {
+    return JSON.parse(await readFile(threadFile(dir, key), "utf8")) as ChatThread;
+  } catch {
+    return null;
+  }
+}
+
+async function saveThread(dir: string, thread: ChatThread): Promise<void> {
+  await mkdir(dir, { recursive: true });
+  await writeFile(threadFile(dir, thread.key), JSON.stringify(thread, null, 2), "utf8");
+}
+
+async function listThreads(dir: string): Promise<Record<string, { count: number; updatedAt: string; title: string }>> {
+  const result: Record<string, { count: number; updatedAt: string; title: string }> = {};
+  const entries = await readdir(dir).catch(() => [] as string[]);
+  for (const name of entries) {
+    if (!name.startsWith("thread-") || !name.endsWith(".json")) continue;
+    try {
+      const t = JSON.parse(await readFile(join(dir, name), "utf8")) as ChatThread;
+      if (t.key && Array.isArray(t.messages)) {
+        result[t.key] = { count: t.messages.length, updatedAt: t.updatedAt, title: t.title };
+      }
+    } catch { /* skip corrupt local cache file */ }
+  }
+  return result;
+}
+
+function gitDirtyFiles(cwd: string, prefix: string): string[] {
+  const res = spawnSync("git", ["-C", cwd, "status", "--porcelain"], {
+    encoding: "utf8", windowsHide: true, timeout: 5000,
+  });
+  if (res.status !== 0) return [];
+  return res.stdout.split(/\r?\n/).filter(Boolean).map(line => prefix + line.slice(3).trim());
+}
+
+function buildPrompt(
+  input: z.infer<typeof sendSchema>,
+  hasSession: boolean,
+): string {
+  const roleRule = input.mode === "ask"
+    ? "모드: 질문·검토(읽기 전용). 어떤 파일도 수정·생성·삭제하지 말고 한국어로 간결하고 명확하게 답변한다."
+    : [
+        "모드: 문서에 반영(편집 허용).",
+        "대상 문서(zm-docs의 docs/projects/eekoo/*, docs/governance/decisions/*, docs/research/2026-12-12-zm-os-product-planning.md 또는 eekoo의 docs/01-architecture/dev-admin-views.json) 중 필요한 파일만 정확히 수정한다.",
+        "수정 시 zm-docs의 docs/standards/plain-korean.md 문체를 지키고, git commit·git push·git reset 등 git 쓰기 명령은 절대 실행하지 않는다.",
+        "수정이 끝나면 어떤 파일의 어느 부분을 어떻게 바꿨는지 한국어로 짧게 보고한다.",
+      ].join(" ");
+  const header = [
+    "[Eekoo Dev Admin 단락별 대화]",
+    `대상: ${input.title}`,
+    input.docPath ? `문서 경로: ${input.docPath}` : "",
+    input.sectionTitle ? `절 제목: ${input.sectionTitle}` : "",
+    roleRule,
+  ].filter(Boolean).join("\n");
+  if (!hasSession && input.excerpt.trim()) {
+    return `${header}\n\n[현재 화면의 해당 원문]\n${input.excerpt.trim()}\n\n[소유자 요청]\n${input.prompt.trim()}`;
+  }
+  return `${header}\n\n[소유자 요청]\n${input.prompt.trim()}`;
+}
+
+export function parseCliJson(engine: ChatEngine, stdout: string): { text: string; sessionId?: string; isError?: boolean } {
+  const lines = stdout.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!;
+    if (!line.startsWith("{") || !line.endsWith("}")) continue;
+    try {
+      const obj = JSON.parse(line) as Record<string, unknown>;
+      if (engine === "agy" && ("response" in obj || "conversation_id" in obj)) {
+        const text = typeof obj.response === "string" ? obj.response.trim() : "";
+        const sessionId = typeof obj.conversation_id === "string" ? obj.conversation_id : undefined;
+        const isError = obj.status !== "SUCCESS";
+        return { text: text || "(응답 내용이 비어 있습니다.)", sessionId, isError };
+      }
+      if (engine === "claude" && ("result" in obj || "session_id" in obj)) {
+        const text = typeof obj.result === "string" ? obj.result.trim() : "";
+        const sessionId = typeof obj.session_id === "string" ? obj.session_id : undefined;
+        const isError = obj.is_error === true;
+        return { text: text || "(응답 내용이 비어 있습니다.)", sessionId, isError };
+      }
+    } catch { /* try previous line */ }
+  }
+  return { text: stdout.trim() || "(AI 응답을 해석하지 못했습니다.)", isError: true };
+}
+
+function killTree(child: ChildProcess): void {
+  if (!child.pid) return;
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true });
+  } else {
+    child.kill("SIGTERM");
+  }
+}
+
+async function runCli(
+  engine: ChatEngine,
+  mode: ChatMode,
+  prompt: string,
+  hub: string,
+  repo: string,
+  sessionId: string | undefined,
+  key: string,
+): Promise<{ text: string; sessionId?: string; isError?: boolean; durationMs: number }> {
+  const start = Date.now();
+  const command = engine === "agy"
+    ? (process.platform === "win32" ? "agy.exe" : "agy")
+    : (process.platform === "win32" ? "claude.exe" : "claude");
+  const args = engine === "agy"
+    ? [
+        "--output-format", "json",
+        "--mode", mode === "apply" ? "accept-edits" : "plan",
+        "--print-timeout", mode === "apply" ? "240s" : "150s",
+        "--add-dir", repo,
+        ...(sessionId ? ["-r", sessionId] : []),
+        "-p", prompt,
+      ]
+    : [
+        "-p",
+        "--output-format", "json",
+        "--permission-mode", mode === "apply" ? "acceptEdits" : "plan",
+        ...(mode === "apply" ? ["--allowedTools", "Read,Edit,Write,Grep,Glob"] : []),
+        "--add-dir", repo,
+        ...(sessionId ? ["--resume", sessionId] : []),
+        prompt,
+      ];
+
+  return await new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: hub,
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    active = { child, key, engine, mode, cancelled: false };
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", d => { stdout += d.toString("utf8"); });
+    child.stderr.on("data", d => { stderr += d.toString("utf8"); });
+    const timer = setTimeout(() => {
+      if (active?.child === child) active.cancelled = true;
+      killTree(child);
+    }, mode === "apply" ? 260_000 : 170_000);
+
+    child.on("error", err => {
+      clearTimeout(timer);
+      if (active?.child === child) active = null;
+      reject(new Error(`${engine} 실행 실패: ${err.message}`));
+    });
+    child.on("close", code => {
+      clearTimeout(timer);
+      const wasCancelled = active?.child === child && active.cancelled;
+      if (active?.child === child) active = null;
+      const durationMs = Date.now() - start;
+      if (wasCancelled) {
+        resolve({ text: "요청이 중단되었습니다.", isError: true, durationMs });
+        return;
+      }
+      const parsed = parseCliJson(engine, stdout);
+      if (code !== 0 && parsed.isError) {
+        const detail = (stderr || stdout).trim().slice(0, 500);
+        resolve({ text: detail || `${engine} 종료 코드 ${code}`, sessionId: parsed.sessionId, isError: true, durationMs });
+        return;
+      }
+      resolve({ ...parsed, durationMs });
+    });
+  });
+}
+
+export function createChatMiddleware(dir = storeDir, hub = hubRoot(project), repo = project): Connect.NextHandleFunction {
+  return async (req, res, next) => {
+    const rawUrl = req.url ?? "";
+    const pathname = rawUrl.split("?")[0] ?? "";
+    if (!pathname.startsWith("/dev-admin/chat/")) return next();
+    if (!isAuthorized(req)) {
+      sendJson(res, 403, { error: "로컬 Dev Admin 요청만 허용합니다." });
+      return;
+    }
+    const url = new URL(rawUrl, "http://127.0.0.1");
+    try {
+      if (req.method === "GET" && pathname === "/dev-admin/chat/threads") {
+        const threads = await listThreads(dir);
+        const dirtyFiles = gitDirtyFiles(hub, "zm-docs/");
+        sendJson(res, 200, {
+          threads,
+          busy: active ? { key: active.key, engine: active.engine, mode: active.mode } : null,
+          dirtyFiles,
+        });
+        return;
+      }
+      if (req.method === "GET" && pathname === "/dev-admin/chat/thread") {
+        const key = url.searchParams.get("key") ?? "";
+        if (!key) { sendJson(res, 400, { error: "key가 필요합니다." }); return; }
+        const thread = await loadThread(dir, key);
+        const dirtyFiles = gitDirtyFiles(hub, "zm-docs/");
+        sendJson(res, 200, { thread, dirtyFiles });
+        return;
+      }
+      if (req.method === "DELETE" && pathname === "/dev-admin/chat/thread") {
+        const key = url.searchParams.get("key") ?? "";
+        if (!key) { sendJson(res, 400, { error: "key가 필요합니다." }); return; }
+        await rm(threadFile(dir, key), { force: true });
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+      if (req.method === "POST" && pathname === "/dev-admin/chat/cancel") {
+        if (active) {
+          active.cancelled = true;
+          killTree(active.child);
+        }
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+      if (req.method === "POST" && pathname === "/dev-admin/chat/send") {
+        if (active) {
+          sendJson(res, 409, { error: "이미 다른 AI 응답을 기다리는 중입니다. 완료되거나 중단한 뒤 다시 보내 주세요." });
+          return;
+        }
+        const parsed = sendSchema.safeParse(await readBody(req));
+        if (!parsed.success) {
+          sendJson(res, 400, { error: "요청 형식이 올바르지 않습니다." });
+          return;
+        }
+        const input = parsed.data;
+        const now = new Date().toISOString();
+        const thread: ChatThread = (await loadThread(dir, input.key)) ?? {
+          key: input.key, title: input.title, docPath: input.docPath,
+          sessions: {}, messages: [], updatedAt: now,
+        };
+        thread.title = input.title;
+        if (input.docPath) thread.docPath = input.docPath;
+        thread.messages.push({
+          id: randomUUID(), role: "user", mode: input.mode, engine: input.engine,
+          text: input.prompt.trim(), createdAt: now,
+        });
+        thread.updatedAt = now;
+        await saveThread(dir, thread);
+
+        const beforeDirty = new Set([...gitDirtyFiles(hub, "zm-docs/"), ...gitDirtyFiles(repo, "eekoo/")]);
+        const prevSession = thread.sessions[input.engine];
+        const prompt = buildPrompt(input, Boolean(prevSession));
+        const reply = await runCli(input.engine, input.mode, prompt, hub, repo, prevSession, input.key);
+        const afterDirtyList = [...gitDirtyFiles(hub, "zm-docs/"), ...gitDirtyFiles(repo, "eekoo/")];
+        const changedFiles = input.mode === "apply"
+          ? afterDirtyList.filter(f => !beforeDirty.has(f) || f.startsWith("zm-docs/docs/projects/eekoo/") || f.startsWith("zm-docs/docs/governance/decisions/") || f.startsWith("eekoo/docs/"))
+          : [];
+
+        if (reply.sessionId) thread.sessions[input.engine] = reply.sessionId;
+        const assistantMsg: ChatMessage = {
+          id: randomUUID(), role: "assistant", mode: input.mode, engine: input.engine,
+          text: reply.text, createdAt: new Date().toISOString(),
+          durationMs: reply.durationMs,
+          ...(changedFiles.length ? { changedFiles } : {}),
+          ...(reply.isError ? { error: true } : {}),
+        };
+        thread.messages.push(assistantMsg);
+        thread.updatedAt = assistantMsg.createdAt;
+        await saveThread(dir, thread);
+        sendJson(res, 200, { thread, message: assistantMsg, changedFiles, dirtyFiles: afterDirtyList });
+        return;
+      }
+      sendJson(res, 404, { error: "지원하지 않는 경로입니다." });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "요청 처리 실패";
+      sendJson(res, msg === "BODY_TOO_LARGE" ? 413 : 500, { error: msg });
+    }
+  };
+}
+
+// Local dev server only — never mounted in preview or production builds.
+export function devChat(): Plugin {
+  return {
+    name: "zm-local-dev-chat",
+    configureServer(server) {
+      server.middlewares.use(createChatMiddleware());
+    },
+  };
+}

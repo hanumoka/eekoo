@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
 import { library, serveLibrary } from "../dev-library.ts";
+import { createChatMiddleware, parseCliJson } from "../dev-chat.ts";
 import { domains, endpoints, planningSections, sections, sectionIndex, subsections } from "../src/dev-admin/model.ts";
 
 test("도메인 이름과 분류는 설계 표에서 가져오고 이후 절의 표를 섞지 않는다", () => {
@@ -100,4 +101,33 @@ test("문서 조회는 로컬 동일 출처의 읽기 요청만 허용한다", a
   const etag = res.headers.get("etag");
   assert.ok(etag);
   assert.equal((await fetch(url, { headers: { ...headers, "If-None-Match": etag } })).status, 304);
+});
+
+test("단락별 로컬 채팅 API는 동일 출처 헤더를 검사하고 agy·claude JSON 응답을 해석한다", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "eekoo-chat-test-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const mw = createChatMiddleware(dir, dir, dir);
+  const server = createServer((req, res) => mw(req, res, () => res.writeHead(404).end()));
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { server.close(); });
+  const addr = server.address();
+  assert.ok(addr && typeof addr !== "string");
+  const base = "http://127.0.0.1:" + addr.port + "/dev-admin/chat";
+  const headers = { "X-ZM-View": "dev-admin" };
+
+  assert.equal((await fetch(base + "/threads")).status, 403);
+  assert.equal((await fetch(base + "/threads", { headers: { ...headers, Origin: "https://example.com" } })).status, 403);
+  const listRes = await fetch(base + "/threads", { headers });
+  assert.equal(listRes.status, 200);
+  const listData = await listRes.json();
+  assert.deepEqual(listData.threads, {});
+
+  assert.deepEqual(
+    parseCliJson("agy", 'warning line\n{"conversation_id":"c-1","status":"SUCCESS","response":"안녕"}\n'),
+    { text: "안녕", sessionId: "c-1", isError: false },
+  );
+  assert.deepEqual(
+    parseCliJson("claude", '{"session_id":"s-1","is_error":false,"result":"응답"}\n'),
+    { text: "응답", sessionId: "s-1", isError: false },
+  );
 });

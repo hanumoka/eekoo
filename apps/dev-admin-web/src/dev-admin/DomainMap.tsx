@@ -6,6 +6,7 @@ import {
   IconTrophy, IconUser, IconUserPlus, IconUsersGroup, IconVectorTriangle, IconZoomIn, IconZoomOut,
 } from "@tabler/icons-react";
 import { groups, type Domain, type Views } from "./model";
+import { ChatTrigger, type ChatSummary, type ChatTarget } from "./ChatDrawer";
 
 const icons = [IconBox, IconUser, IconBuildingCommunity, IconUserPlus, IconFolder, IconGitBranch,
   IconUsersGroup, IconBox, IconDeviceGamepad2, IconSearch, IconMessages, IconSpeakerphone, IconTrophy,
@@ -75,17 +76,29 @@ function Wires({ selected, zoom, links }: { selected: number; zoom: number; link
   return <canvas ref={ref} aria-hidden="true" />;
 }
 
-function Inspector({ item, items, links }: { item: Domain; items: Domain[]; links: Views["links"] }) {
+function Inspector({ item, items, links, counts, onChat }: {
+  item: Domain; items: Domain[]; links: Views["links"]; counts: ChatSummary; onChat: (t: ChatTarget) => void;
+}) {
   const related = items.filter(d => links.some(([a, b]) =>
     (a === item.id && b === d.id) || (b === item.id && a === d.id)));
   const Glyph = icons[item.id] ?? IconBox;
   const scenario = item.id === 1 ? 1 : item.group === 1 && item.id !== 10 ? 2 : 0;
+  const target: ChatTarget = {
+    key: "domain:" + number(item.id),
+    title: `${number(item.id)} ${item.name}`,
+    docPath: "docs/projects/eekoo/architecture.md",
+    sectionTitle: `재기획을 위한 도메인 후보 15개 · ${item.id}. ${item.name}`,
+    excerpt: `${item.id}. ${item.name} (${groups[item.group]})\n설명: ${item.description}\n주요 개념: ${item.concepts.join(", ")}\n연결된 도메인: ${related.map(d => d.name).join(", ") || "없음"}`,
+  };
   return <aside className={"dv-inspect tone-" + item.group} aria-label="도메인 상세">
     <div className="dv-art" style={{ backgroundImage: "url(" + import.meta.env.BASE_URL + "showcase/" + art[(item.id + 2) % 4] + ".webp)" }} />
     <div className="dv-inside">
       <div className="dv-insignia"><Glyph size={27} /></div>
       <div className="dv-eyebrow">{number(item.id)}<span />{groups[item.group]}</div>
-      <h2>{item.name}</h2>
+      <div className="dv-inspect-head">
+        <h2>{item.name}</h2>
+        <ChatTrigger target={target} counts={counts} onOpen={onChat} label="이 도메인 대화" />
+      </div>
       <p>{item.description}</p>
       <h3>주요 개념</h3>
       <div className="dv-concepts">{item.concepts.map(c => <span key={c}>{c}</span>)}</div>
@@ -104,7 +117,9 @@ function Inspector({ item, items, links }: { item: Domain; items: Domain[]; link
   </aside>;
 }
 
-export function DomainMap({ items, selected, views }: { items: Domain[]; selected: number; views: Views }) {
+export function DomainMap({ items, selected, views, counts = {}, onChat = () => {} }: {
+  items: Domain[]; selected: number; views: Views; counts?: ChatSummary; onChat?: (t: ChatTarget) => void;
+}) {
   const { positions, links } = views;
   const [list, setList] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -161,7 +176,7 @@ export function DomainMap({ items, selected, views }: { items: Domain[]; selecte
             </section>}
           </div>}
       </div>
-      <Inspector item={current} items={items} links={links} />
+      <Inspector item={current} items={items} links={links} counts={counts} onChat={onChat} />
     </div>
   </>;
 }

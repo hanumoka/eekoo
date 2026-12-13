@@ -3,6 +3,7 @@ import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { IconArrowRight, IconChevronRight, IconCopy, IconFileText, IconSearch } from "@tabler/icons-react";
 import { endpoints, match, sections, sectionIndex, type Source } from "./model";
+import { ChatTrigger, type ChatSummary, type ChatTarget } from "./ChatDrawer";
 
 const status: Record<string, string> = {
   accepted: "확정", proposed: "제안", superseded: "대체됨", rejected: "기각", deprecated: "종료",
@@ -49,8 +50,8 @@ function Filter({ value, onChange, label }: { value: string; onChange: (value: s
 }
 function Empty() { return <p className="dv-empty">일치하는 항목이 없습니다.</p>; }
 
-export function Documents({ source, docs, selected, archiveStart }: {
-  source: Source; docs: Source[]; selected: number; archiveStart?: number;
+export function Documents({ source, docs, selected, archiveStart, counts = {}, onChat = () => {} }: {
+  source: Source; docs: Source[]; selected: number; archiveStart?: number; counts?: ChatSummary; onChat?: (t: ChatTarget) => void;
 }) {
   const [filter, setFilter] = useState("");
   const entries = sections(source.body).map((s, i) => ({ ...s, i }));
@@ -78,7 +79,16 @@ export function Documents({ source, docs, selected, archiveStart }: {
       </div>
       {focused ? <article className="dv-paper">
         {archive >= 0 && focused.i >= archive && <span className="dv-flag">이전 기획 참고 자료</span>}
-        <h2>{focused.title}</h2>
+        <div className="dv-paper-head">
+          <h2>{focused.title}</h2>
+          <ChatTrigger target={{
+            key: `doc:${source.id}:${focused.title}`,
+            title: `${source.title} · ${focused.title}`,
+            docPath: source.path,
+            sectionTitle: focused.title,
+            excerpt: `## ${focused.title}\n${focused.text}`,
+          }} counts={counts} onOpen={onChat} label="이 절 대화" />
+        </div>
         <Reader body={focused.text} docs={docs} source={source} />
         <SourceLine source={source} />
         {entries[focused.i + 1] && !filter && <a className="dv-next" href={"#" + source.id + "/" + (focused.i+1)}>
@@ -88,7 +98,9 @@ export function Documents({ source, docs, selected, archiveStart }: {
   </>;
 }
 
-export function Decisions({ docs, selected }: { docs: Source[]; selected: string }) {
+export function Decisions({ docs, selected, counts = {}, onChat = () => {} }: {
+  docs: Source[]; selected: string; counts?: ChatSummary; onChat?: (t: ChatTarget) => void;
+}) {
   const [filter, setFilter] = useState("");
   const entries = docs.filter(d => d.id.startsWith("DEC-"));
   const visible = entries.filter(s => match(s.id + " " + s.title + " " + s.body, filter));
@@ -105,7 +117,16 @@ export function Decisions({ docs, selected }: { docs: Source[]; selected: string
       </div>
       {focused ? <article className="dv-paper">
         <div className="dv-kicker">{focused.id} · {status[focused.status ?? ""] ?? focused.status}</div>
-        <h2>{focused.title}</h2>
+        <div className="dv-paper-head">
+          <h2>{focused.title}</h2>
+          <ChatTrigger target={{
+            key: `dec:${focused.id}`,
+            title: `${focused.id} · ${focused.title}`,
+            docPath: focused.path,
+            sectionTitle: focused.title,
+            excerpt: focused.body,
+          }} counts={counts} onOpen={onChat} label="이 결정 대화" />
+        </div>
         <Reader body={focused.body.replace(/^# [^\n]*\n/, "")} docs={docs} source={focused} />
         <SourceLine source={focused} />
       </article> : <Empty />}

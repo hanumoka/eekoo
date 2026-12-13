@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import {
   IconArrowUpRight, IconBook2, IconChevronRight, IconCode, IconCommand, IconFileDescription,
-  IconFileText, IconGitBranch, IconHistory, IconLayoutDashboard, IconListDetails, IconMenu2,
-  IconRefresh, IconRoute, IconSearch, IconSettings2, IconSitemap, IconVectorTriangle, IconX,
+  IconFileDiff, IconFileText, IconGitBranch, IconHistory, IconLayoutDashboard, IconListDetails, IconMenu2,
+  IconMessageCircle, IconRefresh, IconRoute, IconSearch, IconSettings2, IconSitemap, IconVectorTriangle, IconX,
 } from "@tabler/icons-react";
 import { domains, endpoints, match, sections, type Library, type Source } from "./model";
 import { DomainMap } from "./DomainMap";
 import { ApiBrowser, Documents, Decisions } from "./Documents";
 import { Planning } from "./Planning";
 import { Scenarios, SystemView } from "./Diagrams";
+import { ChatDrawer, type ChatSummary, type ChatTarget } from "./ChatDrawer";
 import "./dev.css";
 
 const navigation = [
@@ -118,6 +119,22 @@ export default function DevAdmin() {
   const [search, setSearch] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [lookupKey, setLookupKey] = useState(0);
+  const [chatTarget, setChatTarget] = useState<ChatTarget | null>(null);
+  const [chatCounts, setChatCounts] = useState<ChatSummary>({});
+  const [dirtyFiles, setDirtyFiles] = useState<string[]>([]);
+  const [chatRev, bumpChat] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    fetch("/dev-admin/chat/threads", { headers: { "X-ZM-View": "dev-admin" }, cache: "no-store" })
+      .then(res => res.ok ? res.json() as Promise<{ threads?: ChatSummary; dirtyFiles?: string[] }> : null)
+      .then(info => {
+        if (!alive || !info) return;
+        if (info.threads) setChatCounts(info.threads);
+        if (info.dirtyFiles) setDirtyFiles(info.dirtyFiles);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [chatRev, checked]);
   const [key = "", selected = ""] = route.slice(1).split("/");
   const menu = key === "architecture" ? "system" : key === "planning-guide" ? "requirements" : key;
   const item = navigation.find(n => n.id === menu) ?? navigation[0]!;
@@ -161,19 +178,20 @@ export default function DevAdmin() {
 
   function content() {
     if (!data) return <div className="dv-empty">{error ? "로컬 개발 서버에서 /dev-admin을 열어 주세요." : "문서를 읽고 있습니다…"}</div>;
+    const chatProps = { counts: chatCounts, onChat: setChatTarget };
     if (key === "system" && data.views) return <SystemView services={data.views.services} />;
     if (key === "cases" && data.views) return <Scenarios key={selected} selected={Number(selected)} docs={docs} cases={data.views.cases} />;
-    if (key === "history") return <Decisions key={lookupKey} docs={docs} selected={selected} />;
+    if (key === "history") return <Decisions key={lookupKey} docs={docs} selected={selected} {...chatProps} />;
     if (key === "api" && doc("api")) return <ApiBrowser key={lookupKey} source={doc("api")!} selected={Number(selected)} />;
     if (item.id === "requirements" && doc("requirements")) {
-      return <Planning key={lookupKey} source={doc("requirements")!} docs={docs} selected={key === "planning-guide" ? "guide" : selected} />;
+      return <Planning key={lookupKey} source={doc("requirements")!} docs={docs} selected={key === "planning-guide" ? "guide" : selected} {...chatProps} />;
     }
     const source = doc(key);
-    if (source) return <Documents key={key + lookupKey} source={source} selected={selected ? Number(selected) : 1} docs={docs} />;
-    if (item.id === "domains" && map.length && data.views) return <DomainMap items={map} selected={Number(selected)} views={data.views} />;
+    if (source) return <Documents key={key + lookupKey} source={source} selected={selected ? Number(selected) : 1} docs={docs} {...chatProps} />;
+    if (item.id === "domains" && map.length && data.views) return <DomainMap items={map} selected={Number(selected)} views={data.views} {...chatProps} />;
     return <div className="dv-empty">이 화면의 원본을 찾지 못했습니다. 문서 경로와 표의 제목을 확인해 주세요.</div>;
   }
-  return <div className="dv">
+  return <div className={"dv" + (chatTarget ? " has-chat" : "")}>
     <a href="#dv-content" className="skip-link" onClick={e => { e.preventDefault(); document.getElementById("dv-content")?.focus(); }}>본문으로 건너뛰기</a>
     {drawer && <button className="dv-shade" aria-label="메뉴 닫기" onClick={() => setDrawer(false)} />}
     <aside className={"dv-side" + (drawer ? " is-open" : "")}>
@@ -200,6 +218,15 @@ export default function DevAdmin() {
         <button className="dv-search" onClick={() => setSearch(true)} aria-label="전체 문서 검색">
           <IconSearch size={17} /><span>문서 검색</span><kbd>Ctrl K</kbd>
         </button>
+        {dirtyFiles.length > 0 && <span className="dv-dirty-badge" title={dirtyFiles.join("\n")}>
+          <IconFileDiff size={14} />미커밋 변경 {dirtyFiles.length}건
+        </span>}
+        <button type="button" className="dv-chat-btn" onClick={() => setChatTarget(chatTarget ?? {
+          key: "page:" + item.id, title, docPath: item.id === "domains" ? "docs/projects/eekoo/architecture.md" : doc(item.id)?.path ?? "",
+          sectionTitle: title, excerpt: "",
+        })} title="현재 화면 대화 열기">
+          <IconMessageCircle size={16} /><span>AI 대화</span>
+        </button>
         <span className={"dv-sync" + (error || data?.missing.length ? " issue" : "")}
           title="열려 있는 동안 30초마다 원본 변경을 확인합니다.">
           <i />{error ? "연결 끊김" : data?.missing.length ? "일부 누락" : checked ? "동기화 " + checked.toTimeString().slice(0,5) : "확인 중"}
@@ -216,5 +243,12 @@ export default function DevAdmin() {
       </main>
     </div>
     {search && <Lookup docs={docs} close={() => setSearch(false)} onPick={() => { setLookupKey(v => v+1); setSearch(false); }} />}
+    {chatTarget && <ChatDrawer
+      target={chatTarget}
+      docs={docs}
+      onClose={() => setChatTarget(null)}
+      onApplied={() => { reload(); bumpChat(v => v + 1); }}
+      onSummaryChange={() => bumpChat(v => v + 1)}
+    />}
   </div>;
 }

@@ -1,0 +1,260 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  IconCheck, IconEdit, IconFileDiff, IconMessageCircle, IconPlayerStop,
+  IconSend2, IconTrash, IconX,
+} from "@tabler/icons-react";
+import { Reader } from "./Documents";
+import type { Source } from "./model";
+import "./chat.css";
+
+export type ChatEngine = "agy" | "claude";
+export type ChatMode = "ask" | "apply";
+export type ChatTarget = {
+  key: string;
+  title: string;
+  docPath: string;
+  sectionTitle: string;
+  excerpt: string;
+};
+export type ChatSummary = Record<string, { count: number; updatedAt: string; title: string }>;
+
+type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  mode: ChatMode;
+  engine: ChatEngine;
+  text: string;
+  createdAt: string;
+  durationMs?: number;
+  changedFiles?: string[];
+  error?: boolean;
+};
+type ChatThread = {
+  key: string;
+  title: string;
+  docPath: string;
+  sessions: Partial<Record<ChatEngine, string>>;
+  messages: ChatMessage[];
+  updatedAt: string;
+};
+
+const HEADERS = { "X-ZM-View": "dev-admin" };
+const ENGINE_KEY = "eekoo:dev-admin:chat-engine";
+const STARTERS = [
+  "이 부분에서 빠졌거나 모호한 점 짚어줘",
+  "기존 결정과 충돌하는 부분이 있는지 확인해 줘",
+  "이 내용을 더 구체적인 문장으로 초안 제안해 줘",
+];
+
+export function ChatTrigger({ target, counts, onOpen, label = "대화", compact }: {
+  target: ChatTarget; counts: ChatSummary; onOpen: (t: ChatTarget) => void; label?: string; compact?: boolean;
+}) {
+  const count = counts[target.key]?.count ?? 0;
+  return <button
+    type="button"
+    className={"dv-chat-btn" + (compact ? " is-compact" : "") + (count > 0 ? " has-msg" : "")}
+    onClick={() => onOpen(target)}
+    title={`${target.title} — AI와 대화`}
+  >
+    <IconMessageCircle size={compact ? 14 : 16} />
+    <span>{label}</span>
+    {count > 0 && <b>{count}</b>}
+  </button>;
+}
+
+export function ChatDrawer({ target, docs, onClose, onApplied, onSummaryChange }: {
+  target: ChatTarget;
+  docs: Source[];
+  onClose: () => void;
+  onApplied: () => void;
+  onSummaryChange: () => void;
+}) {
+  const [thread, setThread] = useState<ChatThread | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [mode, setMode] = useState<ChatMode>("ask");
+  const [engine, setEngine] = useState<ChatEngine>(() => {
+    const saved = localStorage.getItem(ENGINE_KEY);
+    return saved === "claude" ? "claude" : "agy";
+  });
+  const [input, setInput] = useState("");
+  const [error, setError] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => { localStorage.setItem(ENGINE_KEY, engine); }, [engine]);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    fetch("/dev-admin/chat/thread?key=" + encodeURIComponent(target.key), { headers: HEADERS, cache: "no-store" })
+      .then(async res => {
+        if (!res.ok) throw new Error("대화 기록을 불러오지 못했습니다.");
+        return res.json() as Promise<{ thread: ChatThread | null }>;
+      })
+      .then(data => { if (active) setThread(data.thread); })
+      .catch(err => { if (active) setError(err instanceof Error ? err.message : "불러오기 실패"); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [target.key]);
+
+  useEffect(() => {
+    if (!sending) { setElapsed(0); return; }
+    const start = Date.now();
+    const id = window.setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 500);
+    return () => clearInterval(id);
+  }, [sending]);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [thread?.messages.length, sending]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    boxRef.current?.focus();
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose, target.key]);
+
+  async function send(text: string) {
+    const prompt = text.trim();
+    if (!prompt || sending) return;
+    setSending(true);
+    setError("");
+    setInput("");
+    const optimistic: ChatMessage = {
+      id: "pending-" + Date.now(), role: "user", mode, engine, text: prompt, createdAt: new Date().toISOString(),
+    };
+    setThread(prev => prev
+      ? { ...prev, messages: [...prev.messages, optimistic] }
+      : { key: target.key, title: target.title, docPath: target.docPath, sessions: {}, messages: [optimistic], updatedAt: optimistic.createdAt });
+    try {
+      const res = await fetch("/dev-admin/chat/send", {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          key: target.key,
+          title: target.title,
+          docPath: target.docPath,
+          sectionTitle: target.sectionTitle,
+          excerpt: target.excerpt.slice(0, 7500),
+          prompt,
+          mode,
+          engine,
+        }),
+      });
+      const data = await res.json() as { thread?: ChatThread; changedFiles?: string[]; error?: string };
+      if (!res.ok) throw new Error(data.error ?? "응답 요청에 실패했습니다.");
+      if (data.thread) setThread(data.thread);
+      onSummaryChange();
+      if (mode === "apply") onApplied();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "요청 처리에 실패했습니다.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function cancel() {
+    await fetch("/dev-admin/chat/cancel", { method: "POST", headers: HEADERS }).catch(() => {});
+  }
+
+  async function clearThread() {
+    if (!thread?.messages.length || sending) return;
+    if (!window.confirm("이 단락의 대화 기록과 연결된 AI 세션을 초기화할까요?")) return;
+    await fetch("/dev-admin/chat/thread?key=" + encodeURIComponent(target.key), { method: "DELETE", headers: HEADERS });
+    setThread(null);
+    onSummaryChange();
+  }
+
+  const messages = thread?.messages ?? [];
+  return <aside className="dv-chat" aria-label="단락별 AI 대화">
+    <header className="dv-chat-head">
+      <div className="dv-chat-title">
+        <div className="dv-chat-eyebrow"><IconMessageCircle size={15} />단락 대화</div>
+        <h2>{target.title}</h2>
+        {target.docPath && <small className="dv-mono">{target.docPath}</small>}
+      </div>
+      <div className="dv-chat-actions">
+        {messages.length > 0 && <button type="button" onClick={clearThread} disabled={sending} title="대화 초기화" aria-label="대화 초기화"><IconTrash size={16} /></button>}
+        <button type="button" onClick={onClose} title="닫기 (Esc)" aria-label="채팅 닫기"><IconX size={18} /></button>
+      </div>
+    </header>
+
+    <div className="dv-chat-bar">
+      <span className="dv-chat-label">엔진</span>
+      <div className="dv-seg" role="group" aria-label="AI 엔진 선택">
+        <button type="button" aria-pressed={engine === "agy"} disabled={sending} onClick={() => setEngine("agy")}>Antigravity</button>
+        <button type="button" aria-pressed={engine === "claude"} disabled={sending} onClick={() => setEngine("claude")}>Claude</button>
+      </div>
+      {thread?.sessions[engine] && <span className="dv-chat-session" title="같은 단락에서 이전 대화를 이어갑니다"><IconCheck size={13} />세션 연결됨</span>}
+    </div>
+
+    <div className="dv-chat-list" ref={listRef}>
+      {loading && <p className="dv-chat-empty">대화 기록을 불러오는 중…</p>}
+      {!loading && messages.length === 0 && <div className="dv-chat-intro">
+        <p>보고 계신 <strong>{target.title}</strong> 원문을 기준으로 바로 묻거나 수정을 요청할 수 있습니다.</p>
+        <div className="dv-chat-starters">
+          {STARTERS.map(s => <button type="button" key={s} disabled={sending} onClick={() => void send(s)}>{s}</button>)}
+        </div>
+      </div>}
+      {messages.map(m => <article key={m.id} className={"dv-msg is-" + m.role + (m.error ? " is-error" : "")}>
+        <div className="dv-msg-meta">
+          <span>{m.role === "user" ? "나" : m.engine === "agy" ? "Antigravity" : "Claude"}</span>
+          <em className={"mode-" + m.mode}>{m.mode === "apply" ? "문서 반영" : "질문"}</em>
+          {m.durationMs !== undefined && <small>{(m.durationMs / 1000).toFixed(1)}초</small>}
+        </div>
+        {m.role === "assistant"
+          ? <div className="dv-msg-body"><Reader body={m.text} docs={docs} /></div>
+          : <p className="dv-msg-user">{m.text}</p>}
+        {m.changedFiles && m.changedFiles.length > 0 && <div className="dv-msg-files">
+          <IconFileDiff size={14} />
+          <div>
+            <strong>로컬 문서 변경됨 (화면 자동 갱신)</strong>
+            {m.changedFiles.map(f => <code key={f}>{f}</code>)}
+          </div>
+        </div>}
+      </article>)}
+      {sending && <div className="dv-chat-busy" role="status">
+        <span>{engine === "agy" ? "Antigravity" : "Claude"}가 {mode === "apply" ? "문서를 수정" : "답변을 준비"}하는 중… {elapsed}초</span>
+        <button type="button" onClick={cancel}><IconPlayerStop size={14} />중단</button>
+      </div>}
+      {error && <p className="dv-chat-error" role="alert">{error}</p>}
+    </div>
+
+    <form className="dv-chat-form" onSubmit={e => { e.preventDefault(); void send(input); }}>
+      <div className="dv-chat-modes">
+        <div className="dv-seg" role="group" aria-label="요청 방식">
+          <button type="button" aria-pressed={mode === "ask"} disabled={sending} onClick={() => setMode("ask")}>
+            <IconMessageCircle size={14} />질문 (읽기 전용)
+          </button>
+          <button type="button" className="is-apply" aria-pressed={mode === "apply"} disabled={sending} onClick={() => setMode("apply")}>
+            <IconEdit size={14} />문서에 반영
+          </button>
+        </div>
+      </div>
+      {mode === "apply" && <p className="dv-chat-apply-note">로컬 문서를 직접 수정하고 화면을 바로 갱신합니다. Git 커밋·push는 하지 않습니다.</p>}
+      <div className="dv-chat-input">
+        <textarea
+          ref={boxRef}
+          rows={3}
+          disabled={sending}
+          value={input}
+          onChange={e => setInput(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void send(input);
+            }
+          }}
+          placeholder={mode === "apply" ? "이 단락을 어떻게 고칠지 적어 주세요… (Enter 전송)" : "이 부분에 대해 궁금한 점을 물어보세요… (Enter 전송)"}
+        />
+        <button type="submit" className={"dv-chat-send" + (mode === "apply" ? " is-apply" : "")} disabled={sending || !input.trim()} aria-label="전송">
+          <IconSend2 size={18} />
+        </button>
+      </div>
+    </form>
+  </aside>;
+}

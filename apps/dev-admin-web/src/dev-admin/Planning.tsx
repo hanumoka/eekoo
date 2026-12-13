@@ -6,6 +6,7 @@ import {
 } from "@tabler/icons-react";
 import { Documents, Reader, SourceLine } from "./Documents";
 import { planningSections, subsections, type Source } from "./model";
+import { ChatTrigger, type ChatSummary, type ChatTarget } from "./ChatDrawer";
 import "./planning.css";
 
 const symbols = new Map([
@@ -16,9 +17,18 @@ const roles = new Map([
   ["스튜디오 구성원", IconUsers], ["플레이어", IconDeviceGamepad2],
 ]);
 
-type Props = { source: Source; docs: Source[] };
+type Props = { source: Source; docs: Source[]; counts?: ChatSummary; onChat?: (t: ChatTarget) => void };
 type Page = ReturnType<typeof planningSections>["current"][number];
 const pageUrl = (entry: Page) => "#requirements/" + (entry.key ?? entry.index);
+function subTarget(source: Source, pageTitle: string, partTitle: string, text: string): ChatTarget {
+  return {
+    key: `req:${pageTitle}:${partTitle}`,
+    title: `${pageTitle} · ${partTitle}`,
+    docPath: source.path,
+    sectionTitle: `${pageTitle} > ${partTitle}`,
+    excerpt: `## ${pageTitle}\n### ${partTitle}\n${text}`,
+  };
+}
 
 // Keep column names from the source visible when a narrow screen stacks each row.
 const planningTable: Components["table"] = ({ node, children }) => {
@@ -30,18 +40,28 @@ const planningTable: Components["table"] = ({ node, children }) => {
   return <div className="dv-table"><table style={style}>{children}</table></div>;
 };
 
-function Manifest({ page, ...props }: Props & { page: Page }) {
+function Manifest({ page, counts = {}, onChat = () => {}, ...props }: Props & { page: Page }) {
   const { lead, parts } = subsections(page.text);
+  const pageTarget: ChatTarget = {
+    key: "req:" + page.title, title: page.title, docPath: props.source.path,
+    sectionTitle: page.title, excerpt: `## ${page.title}\n${lead}`,
+  };
   return <>
     <header className="dv-vision">
-      <h2><IconFlag size={17} />{page.title}</h2>
+      <div className="dv-paper-head">
+        <h2><IconFlag size={17} />{page.title}</h2>
+        <ChatTrigger target={pageTarget} counts={counts} onOpen={onChat} label="이 절 대화" compact />
+      </div>
       <Reader {...props} body={lead} />
     </header>
     <div className="dv-vision-body">
       {parts.map(part => <section key={part.title} className={
         part.text.startsWith("|") ? "dv-audience" : part.title.includes("질문") ? "dv-question" : undefined
       }>
-        <h3>{part.title}</h3>
+        <div className="dv-subhead">
+          <h3>{part.title}</h3>
+          <ChatTrigger target={subTarget(props.source, page.title, part.title, part.text)} counts={counts} onOpen={onChat} compact />
+        </div>
         <Reader {...props} body={part.text} components={{
           table: planningTable,
           td: ({ children }) => {
@@ -54,21 +74,54 @@ function Manifest({ page, ...props }: Props & { page: Page }) {
   </>;
 }
 
-function Journey({ page, ...props }: Props & { page: Page }) {
+function Journey({ page, counts = {}, onChat = () => {}, ...props }: Props & { page: Page }) {
   const { lead, parts } = subsections(page.text);
+  const pageTarget: ChatTarget = {
+    key: "req:" + page.title, title: page.title, docPath: props.source.path,
+    sectionTitle: page.title, excerpt: `## ${page.title}\n${lead}`,
+  };
   return <>
     <div className="dv-kicker">기획 예시</div>
-    <h2>{page.title}</h2>
+    <div className="dv-paper-head">
+      <h2>{page.title}</h2>
+      <ChatTrigger target={pageTarget} counts={counts} onOpen={onChat} label="이 절 대화" />
+    </div>
     <Reader {...props} body={lead} />
     {parts.map(part => <section key={part.title} className="dv-journey">
-      <h3>{part.title}</h3>
+      <div className="dv-subhead">
+        <h3>{part.title}</h3>
+        <ChatTrigger target={subTarget(props.source, page.title, part.title, part.text)} counts={counts} onOpen={onChat} compact />
+      </div>
       <Reader {...props} body={part.text} />
     </section>)}
     <a className="dv-btn" href="#cases">역할별 유스케이스 보기<IconArrowRight size={16} /></a>
   </>;
 }
 
-export function Planning({ source, docs, selected }: Props & { selected: string }) {
+function DraftPage({ page, counts = {}, onChat = () => {}, ...props }: Props & { page: Page }) {
+  const { lead, parts } = subsections(page.text);
+  const pageTarget: ChatTarget = {
+    key: "req:" + page.title, title: page.title, docPath: props.source.path,
+    sectionTitle: page.title, excerpt: `## ${page.title}\n${page.text}`,
+  };
+  return <>
+    <div className="dv-kicker">검토 초안</div>
+    <div className="dv-paper-head">
+      <h2>{page.title}</h2>
+      <ChatTrigger target={pageTarget} counts={counts} onOpen={onChat} label="이 절 대화" />
+    </div>
+    {lead && <Reader {...props} body={lead} components={{ table: planningTable }} />}
+    {parts.map(part => <section key={part.title}>
+      <div className="dv-subhead">
+        <h3>{part.title}</h3>
+        <ChatTrigger target={subTarget(props.source, page.title, part.title, part.text)} counts={counts} onOpen={onChat} compact />
+      </div>
+      <Reader {...props} body={part.text} components={{ table: planningTable }} />
+    </section>)}
+  </>;
+}
+
+export function Planning({ source, docs, selected, counts = {}, onChat = () => {} }: Props & { selected: string }) {
   const { current, archive } = planningSections(source.body);
   const guide = docs.find(d => d.id === "planning-guide");
   const showGuide = selected === "guide" && !!guide;
@@ -96,18 +149,14 @@ export function Planning({ source, docs, selected }: Props & { selected: string 
         <IconArchive size={17} />이전 기획 <small>{archive.length}</small>
       </a>}
     </nav>
-    {archived ? <Documents source={source} docs={docs} selected={archived.index} archiveStart={archive[0]!.index} />
+    {archived ? <Documents source={source} docs={docs} selected={archived.index} archiveStart={archive[0]!.index} counts={counts} onChat={onChat} />
       : <article className={"dv-paper dv-plan-page" + (!showGuide && page.key === "manifest" ? " dv-manifest" : "")}>
         {showGuide ? <>
           <div className="dv-kicker">공개 자료 조사</div>
           <Reader source={guide} docs={docs} body={guide.body.replace(/^# /, "## ")} components={{ table: planningTable }} />
-        </> : page.key === "manifest" ? <Manifest page={page} source={source} docs={docs} />
-          : page.key === "journey" ? <Journey page={page} source={source} docs={docs} />
-          : <>
-            <div className="dv-kicker">검토 초안</div>
-            <h2>{page.title}</h2>
-            <Reader source={source} docs={docs} body={page.text} components={{ table: planningTable }} />
-          </>}
+        </> : page.key === "manifest" ? <Manifest page={page} source={source} docs={docs} counts={counts} onChat={onChat} />
+          : page.key === "journey" ? <Journey page={page} source={source} docs={docs} counts={counts} onChat={onChat} />
+          : <DraftPage page={page} source={source} docs={docs} counts={counts} onChat={onChat} />}
         <div className="dv-plan-end">
           <SourceLine source={origin} />
           {!showGuide && next && <a className="dv-link" href={pageUrl(next)}>
