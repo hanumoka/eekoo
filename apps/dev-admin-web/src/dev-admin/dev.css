@@ -37,7 +37,7 @@
 .dv-footer, .dv-eyebrow, .dv-btn, .dv-path, .dv-next, .dv-note, .dv-api-line, .dv-tabs, .dv-toolbar,
 .dv-filter, .dv-index-list a, .dv-popup-input, .dv-found a { display: flex; align-items: center; }
 .dv-logo { padding: 0 20px; min-height: 70px; font-size: 26px; font-weight: 900; letter-spacing: -.05em; gap: 9px; white-space: nowrap; }
-.dv-logo img { width: 31px; height: 31px; image-rendering: pixelated; }
+.dv-logo img { width: 29px; height: 29px; }
 .dv-logo span { font: 700 11px/18px var(--mono); letter-spacing: .04em; color: var(--accent); background: #342f49; padding: 0 6px; border-radius: 4px; margin-left: 2px; }
 .dv-side nav { padding: 0 14px; }
 .dv-side nav small { display: block; font-size: 12px; font-weight: 650; color: var(--muted); padding: 28px 14px 11px; }

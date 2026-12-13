@@ -26,7 +26,11 @@
   white-space: nowrap;
   line-height: 1;
 }
-.community-logo img, .z-brand img, .z-avatar {
+.community-logo img, .z-brand img {
+  width: 32px;
+  height: 32px;
+}
+.z-avatar {
   width: 35px;
   height: 35px;
   image-rendering: pixelated;
