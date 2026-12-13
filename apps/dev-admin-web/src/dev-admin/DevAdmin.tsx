@@ -4,7 +4,7 @@ import {
   IconFileDiff, IconFileText, IconGitBranch, IconHierarchy3, IconHistory, IconLayoutDashboard, IconListDetails, IconMenu2,
   IconMessageCircle, IconRefresh, IconRoute, IconSearch, IconSettings2, IconSitemap, IconVectorTriangle, IconX,
 } from "@tabler/icons-react";
-import { domains, endpoints, match, sections, type Library, type Source } from "./model";
+import { archiveStart, domains, endpoints, keyFromHash, match, sections, slug, type Library, type Source } from "./model";
 import { DomainMap } from "./DomainMap";
 import { ApiBrowser, Documents, Decisions } from "./Documents";
 import { Planning } from "./Planning";
@@ -12,17 +12,19 @@ import { Scenarios, SystemView } from "./Diagrams";
 import { ChatDrawer, type ChatSummary, type ChatTarget } from "./ChatDrawer";
 import { GitPanel } from "./GitPanel";
 import { OntologyMap } from "./OntologyMap";
+import { relationContext } from "./RelationExplorer";
 import { buildOntology } from "./ontology";
 import "./dev.css";
 
 const navigation = [
-  { id: "requirements", title: "제품 기획", icon: IconFileText, section: "프로젝트" },
-  { id: "ontology", title: "문서 체계도", icon: IconHierarchy3 },
-  { id: "domains", title: "도메인 지도", icon: IconVectorTriangle },
-  { id: "policies", title: "운영 정책", icon: IconSettings2 },
+  { id: "requirements", title: "제품 기획", icon: IconFileText, section: "서비스" },
+  { id: "index", title: "문서 안내", icon: IconBook2 },
   { id: "cases", title: "유스케이스", icon: IconRoute },
+  { id: "domains", title: "도메인 지도", icon: IconVectorTriangle, section: "도메인" },
+  { id: "policies", title: "운영 정책", icon: IconSettings2 },
+  { id: "ontology", title: "관계 탐색", icon: IconHierarchy3 },
   { id: "system", title: "아키텍처", icon: IconSitemap, section: "설계" },
-  { id: "contracts", title: "설계와 계약", icon: IconListDetails },
+  { id: "contracts", title: "계약 초안", icon: IconListDetails },
   { id: "api", title: "API 명세", icon: IconCode },
   { id: "history", title: "결정 기록", icon: IconHistory, section: "기록" },
 ];
@@ -76,7 +78,7 @@ function useLibrary() {
   return { data, checked, busy, error, reload: () => refresh(prev => prev + 1) };
 }
 
-function Lookup({ docs, close, onPick }: { docs: Source[]; close: () => void; onPick: () => void }) {
+function Lookup({ docs, graph, close, onPick }: { graph: ReturnType<typeof buildOntology>; docs: Source[]; close: () => void; onPick: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [term, setTerm] = useState("");
   useEffect(() => {
@@ -90,11 +92,13 @@ function Lookup({ docs, close, onPick }: { docs: Source[]; close: () => void; on
       type: "API", title: e.method + " /v1" + e.path, text: e.details.join(" "), href: "#api/" + i,
     }));
     if (doc.id.startsWith("DEC-")) return [{ type: doc.id, title: doc.title, text: doc.body, href: "#history/" + doc.id }];
+    const boundary=archiveStart(doc);
     return sections(doc.body).map((s, i) => ({
-      type: doc.title, title: s.title, text: s.text, href: "#" + doc.id + "/" + i,
+      type: (i>=boundary?"이전 기획 · ":"")+doc.title, title: s.title, text: s.text, href: "#" + doc.id + "/" + i,
     }));
   });
   const results = [
+    ...[...graph.concepts.values()].map(c=>({ title:c.title, text:c.domain.name,type:"업무 관계",href:"#ontology/business/"+encodeURIComponent(c.id) })),
     ...domains(docs.find(d => d.id === "architecture")?.body ?? "").map(d => ({
       title: d.name, text: d.description + " " + d.concepts.join(" "), type: "도메인", href: "#domains/" + d.id,
     })),
@@ -148,10 +152,11 @@ export default function DevAdmin() {
     return () => { alive = false; };
   }, [chatRev, checked]);
   const [key = "", selected = ""] = route.slice(1).split("/");
-  const menu = key === "architecture" ? "system" : key === "planning-guide" ? "requirements" : key;
+  const menu = key.startsWith("update-") ? "index" : key === "architecture" ? "system" : key === "planning-guide" ? "requirements" : key;
   const item = navigation.find(n => n.id === menu) ?? navigation[0]!;
   const title = key === "architecture" ? "아키텍처 원문" : item.title;
   const planningRoute = item.id === "requirements" ? route : "";
+  const relationRoute = key === "ontology" ? route : "";
   const docs = data?.docs ?? [];
   const loaded = !!data;
   const doc = (id: string) => docs.find(d => d.id === id);
@@ -175,7 +180,7 @@ export default function DevAdmin() {
   useEffect(() => {
     document.title = title + " · Eekoo 개발 문서";
     window.scrollTo(0, 0);
-  }, [title, planningRoute]);
+  }, [title, planningRoute, relationRoute]);
   useEffect(() => {
     if (!loaded || !selected) return;
     const list = document.querySelector(".dv-index-list");
@@ -187,22 +192,29 @@ export default function DevAdmin() {
       (!planningRoute || list)) {
       document.querySelector(".dv-inspect, .dv-paper")?.scrollIntoView({ block: "start" });
     }
-  }, [route, selected, key, loaded, lookupKey, planningRoute]);
+    const fragment = route.split("/")[2];
+    if (fragment && !relationRoute) {
+      const anchor = slug(keyFromHash(fragment));
+      const headings = document.querySelectorAll<HTMLElement>(".dv-paper :is(h2,h3,h4,h5,h6)");
+      const heading = Array.from(headings).find(h => slug(h.textContent ?? "") === anchor);
+      heading?.scrollIntoView({ block: "start" });
+    }
+  }, [route, selected, key, loaded, lookupKey, planningRoute, relationRoute]);
 
   function content() {
     if (!data) return <div className="dv-empty">{error ? "로컬 개발 서버에서 /dev-admin을 열어 주세요." : "문서를 읽고 있습니다…"}</div>;
     const chatProps = { counts: chatCounts, onChat: setChatTarget };
-    if (key === "ontology") return <OntologyMap graph={ontology} docs={docs} artifacts={data.artifacts} {...chatProps} />;
+    if (key === "ontology") return <OntologyMap route={route} graph={ontology} docs={docs} artifacts={data.artifacts} {...chatProps} />;
     if (key === "system" && data.views) return <SystemView services={data.views.services} />;
     if (key === "cases" && data.views) return <Scenarios key={selected} selected={Number(selected)} docs={docs} cases={data.views.cases} />;
     if (key === "history") return <Decisions key={lookupKey} docs={docs} selected={selected} graph={ontology} {...chatProps} />;
     if (key === "api" && doc("api")) return <ApiBrowser key={lookupKey} source={doc("api")!} selected={Number(selected)} />;
     if (item.id === "requirements" && doc("requirements")) {
-      return <Planning key={lookupKey} source={doc("requirements")!} docs={docs} selected={key === "planning-guide" ? "guide" : selected} {...chatProps} />;
+      return <Planning key={lookupKey} graph={ontology} source={doc("requirements")!} docs={docs} selected={key === "planning-guide" ? "guide" : selected} {...chatProps} />;
     }
     const source = doc(key);
-    if (source) return <Documents key={key + lookupKey} source={source} selected={selected ? Number(selected) : 1} docs={docs} graph={ontology} {...chatProps} />;
-    if (item.id === "domains" && map.length && data.views) return <DomainMap items={map} selected={Number(selected)} views={data.views} {...chatProps} />;
+    if (source) return <Documents key={key + lookupKey} source={source} selected={selected ? Number(selected) : key.startsWith("update-") ? 0 : 1} docs={docs} graph={ontology} {...chatProps} />;
+    if (item.id === "domains" && map.length && data.views) return <DomainMap graph={ontology} items={map} selected={Number(selected)} views={data.views} {...chatProps} />;
     return <div className="dv-empty">이 화면의 원본을 찾지 못했습니다. 문서 경로와 표의 제목을 확인해 주세요.</div>;
   }
   return <div className={"dv" + (chatTarget ? " has-chat" : "")}>
@@ -237,12 +249,13 @@ export default function DevAdmin() {
           type="button"
           className={dirtyFiles.length > 0 ? "dv-dirty-badge" : "dv-git-top-btn"}
           onClick={() => setGitOpen(true)}
+          aria-label={dirtyFiles.length ? `Git 변경 ${dirtyFiles.length}건 확인` : "Git 변경 확인"}
           title={dirtyFiles.length > 0 ? dirtyFiles.join("\n") : "zm-docs · eekoo Git 변경 확인 및 커밋"}
         >
           <IconFileDiff size={15} />
           <span>{dirtyFiles.length > 0 ? `Git 변경 ${dirtyFiles.length}건` : "Git"}</span>
         </button>
-        <button type="button" className="dv-chat-btn is-primary" onClick={() => setChatTarget(chatTarget ?? {
+        <button type="button" className="dv-chat-btn is-primary" aria-label="현재 화면 AI 대화" onClick={() => setChatTarget((relationRoute ? relationContext(ontology, docs, route)?.chat : undefined) ?? chatTarget ?? {
           key: "page:" + item.id, title, docPath: item.id === "domains" ? "docs/projects/eekoo/architecture.md" : doc(item.id)?.path ?? "",
           sectionTitle: title, excerpt: "",
         })} title="현재 화면 대화 열기">
@@ -263,7 +276,7 @@ export default function DevAdmin() {
         <footer className="dv-footer"><IconFileDescription size={16} />zm-docs · eekoo<span>{docs.length}개 문서</span><span>읽기 전용</span></footer>
       </main>
     </div>
-    {search && <Lookup docs={docs} close={() => setSearch(false)} onPick={() => { setLookupKey(v => v+1); setSearch(false); }} />}
+    {search && <Lookup graph={ontology} docs={docs} close={() => setSearch(false)} onPick={() => { setLookupKey(v => v+1); setSearch(false); }} />}
     {gitOpen && <GitPanel onClose={() => setGitOpen(false)} onCommitted={() => { reload(); bumpChat(v => v + 1); }} />}
     {chatTarget && <ChatDrawer
       target={chatTarget}

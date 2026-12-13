@@ -4,6 +4,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Connect, Plugin } from "vite";
 import { z } from "zod";
+import { parse } from "yaml";
 import { designations, type Library, type Source } from "./src/dev-admin/model";
 
 const project = fileURLToPath(new URL("../../", import.meta.url));
@@ -39,6 +40,18 @@ function meta(header: string, key: string) {
   return header.match(new RegExp("^" + key + ":[ \\t]*(.+)$", "m"))?.[1]?.trim() ?? "";
 }
 
+// Read the structured fields only. Historic titles can contain plain YAML punctuation.
+function decisionFields(header: string) {
+  const fields = [...header.matchAll(/^(projects|supersedes|superseded_by):[^\n]*(?:\n[ \t]*-[ \t]+[^\n]*)*/gm)]
+    .map(m => m[0]).join("\n");
+  const info = parse(fields) ?? {};
+  const ids = (value: unknown, pattern: RegExp) =>
+    [value].flat().filter((v): v is string => typeof v === "string" && pattern.test(v));
+  return { relevant: ids(info.projects, /^PRJ-003$/).length > 0,
+    supersedes: ids(info.supersedes, /^DEC-\d{4}$/),
+    supersededBy: ids(info.superseded_by, /^DEC-\d{4}$/) };
+}
+
 export async function library(hub: string, repo: string): Promise<Library> {
   const missing: string[] = [];
   let modified = 0;
@@ -49,14 +62,15 @@ export async function library(hub: string, repo: string): Promise<Library> {
       if (local.startsWith(".." + sep) || resolve(root, local) !== resolve(root, path)) throw new Error("Outside source");
       const content = (await readFile(file, "utf8")).replaceAll("\r\n", "\n");
       const header = content.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? "";
-      if (!title && !/\bPRJ-003\b/.test(header)) return;
+      const fields = !title ? decisionFields(header) : undefined;
+      if (fields && !fields.relevant) return;
       const info = await stat(file);
       modified = Math.max(modified, info.mtimeMs);
       const body = content.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
       return {
         id, path, title: title ?? (meta(header, "title") || id),
         date: meta(header, "date") || meta(header, "last_reviewed"),
-        status: meta(header, "status"), body,
+        status: meta(header, "status"), body, supersedes: fields?.supersedes, supersededBy: fields?.supersededBy,
       };
     } catch {
       missing.push(path);
@@ -70,9 +84,14 @@ export async function library(hub: string, repo: string): Promise<Library> {
     ...Object.entries(designations).map(([id, title]) =>
       id === "api" ? load(repo, apiDoc, id, title) : load(hub, projectDocs + id + ".md", id, title)),
     load(hub, guide, "planning-guide", "기획 자료"),
-    ...records.filter(name => /^DEC-\d+-(?:eekoo|zm-os)-[\w-]+\.md$/.test(name)).sort().reverse()
+    ...records.filter(name => /^DEC-\d+-[\w-]+\.md$/.test(name)).sort().reverse()
       .map(name => load(hub, decisions + name, name.split("-").slice(0, 2).join("-"))),
   ]);
+  const home = pages.find(d => d?.id === "index");
+  if (home) {
+    const updates = new Set([...home.body.split("## 재기획 이전의 진행 기록")[0]!.matchAll(/\]\(updates\/(\d{4}-\d\d-\d\d)\.md(?:#[^)]*)?\)/g)].map(m => m[1]!));
+    for (const date of updates) pages.push(await load(hub, projectDocs + "updates/" + date + ".md", "update-" + date, date + " 검증 기록"));
+  }
   const viewData = await load(repo, viewFile, "views", "다이어그램");
   let views;
   if (viewData) {

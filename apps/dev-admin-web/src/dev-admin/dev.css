@@ -247,7 +247,12 @@
 }
 @media (max-width: 660px) {
   .dv-work main { padding: 22px 14px; }
-  .dv-top { padding: 0 14px; height: 57px; }
+  .dv-top { padding: 0 10px; height: 57px; gap: 4px; }
+  .dv .dv-top :is(.dv-dirty-badge,.dv-git-top-btn,.dv-chat-btn) span, .dv-crumb svg { display:none }
+  .dv .dv-top button { min-width:44px; height:44px; padding:0; justify-content:center }
+  .dv.has-chat .dv-top .dv-search { width:44px }
+  .dv-top .dv-crumb { font-size:0; gap:0; flex-shrink:1; min-width:0 }
+  .dv-crumb b { font-size:14px; overflow:hidden; text-overflow:ellipsis }
   .dv .dv-search { width: 36px; padding: 0; justify-content: center; border: 0; background: transparent; }
   .dv-search :is(span,kbd), .dv-crumb svg:first-child { display: none; }
   .dv-crumb { gap: 6px; font-size: 13px; }

@@ -1,3 +1,4 @@
+import type { OntologyGraph } from "./ontology";
 import { useEffect, useRef, useState } from "react";
 import {
   IconAffiliate, IconArrowUpRight, IconBox, IconBuildingCommunity, IconChevronRight, IconCode,
@@ -76,11 +77,19 @@ function Wires({ selected, zoom, links }: { selected: number; zoom: number; link
   return <canvas ref={ref} aria-hidden="true" />;
 }
 
-function Inspector({ item, items, links, counts, onChat }: {
-  item: Domain; items: Domain[]; links: Views["links"]; counts: ChatSummary; onChat: (t: ChatTarget) => void;
+function Inspector({ graph, item, items, counts, onChat }: {
+  graph: OntologyGraph; item: Domain; items: Domain[]; counts: ChatSummary; onChat: (t: ChatTarget) => void;
 }) {
-  const related = items.filter(d => links.some(([a, b]) =>
-    (a === item.id && b === d.id) || (b === item.id && a === d.id)));
+  const concepts = [...graph.concepts.values()].filter(c => c.domain.id === item.id);
+  const neighbors = new Set<number>();
+  const evidence = graph.links.filter(r => {
+    const a = graph.concepts.get(r.from)!.domain.id;
+    const b = graph.concepts.get(r.to)!.domain.id;
+    if (a !== item.id && b !== item.id) return false;
+    if (a !== b) neighbors.add(a === item.id ? b : a);
+    return true;
+  });
+  const related = items.filter(d => neighbors.has(d.id));
   const Glyph = icons[item.id] ?? IconBox;
   const scenario = item.id === 1 ? 1 : item.group === 1 && item.id !== 10 ? 2 : 0;
   const target: ChatTarget = {
@@ -88,7 +97,7 @@ function Inspector({ item, items, links, counts, onChat }: {
     title: `${number(item.id)} ${item.name}`,
     docPath: "docs/projects/eekoo/architecture.md",
     sectionTitle: `재기획을 위한 도메인 후보 15개 · ${item.id}. ${item.name}`,
-    excerpt: `${item.id}. ${item.name} (${groups[item.group]})\n설명: ${item.description}\n주요 개념: ${item.concepts.join(", ")}\n연결된 도메인: ${related.map(d => d.name).join(", ") || "없음"}`,
+    excerpt: `${item.id}. ${item.name} (${groups[item.group]})\n설명: ${item.description}\n주요 개념: ${item.concepts.join(", ")}\n연결된 도메인: ${related.map(d => d.name).join(", ") || "없음"}\n${evidence.map(r => [r.state, r.from, r.label, r.to, r.note].join(" · ")).join("\n")}`,
   };
   return <aside className={"dv-inspect tone-" + item.group} aria-label="도메인 상세">
     <div className="dv-art" style={{ backgroundImage: "url(" + import.meta.env.BASE_URL + "showcase/" + art[(item.id + 2) % 4] + ".webp)" }} />
@@ -108,6 +117,10 @@ function Inspector({ item, items, links, counts, onChat }: {
           return <a key={d.id} href={"#domains/" + d.id}><Symbol size={17} />{d.name}<IconChevronRight size={15} /></a>;
         })}</div>
       </>}
+      <h3>업무 관계</h3>
+      {!concepts.length && <a className="dv-link" href="#ontology/lint">업무 관계가 비어 있습니다. 근거 점검하기</a>}
+      {concepts.map(c =>
+        <a key={c.id} className="dv-link" href={"#ontology/business/"+encodeURIComponent(c.id)}>{c.title} 관계 보기<IconArrowUpRight size={15}/></a>)}
       <h3>관련 문서</h3>
       <a className="dv-link" href="#architecture/1"><IconFileText size={16} />도메인 설계 원문<IconArrowUpRight size={15} /></a>
       {item.group < 2 && <a className="dv-link" href={"#cases/" + scenario}><IconRoute size={16} />관련 유스케이스<IconArrowUpRight size={15} /></a>}
@@ -117,8 +130,8 @@ function Inspector({ item, items, links, counts, onChat }: {
   </aside>;
 }
 
-export function DomainMap({ items, selected, views, counts = {}, onChat = () => {} }: {
-  items: Domain[]; selected: number; views: Views; counts?: ChatSummary; onChat?: (t: ChatTarget) => void;
+export function DomainMap({ graph, items, selected, views, counts = {}, onChat = () => {} }: {
+  graph: OntologyGraph; items: Domain[]; selected: number; views: Views; counts?: ChatSummary; onChat?: (t: ChatTarget) => void;
 }) {
   const { positions, links } = views;
   const [list, setList] = useState(false);
@@ -176,7 +189,7 @@ export function DomainMap({ items, selected, views, counts = {}, onChat = () => 
             </section>}
           </div>}
       </div>
-      <Inspector item={current} items={items} links={links} counts={counts} onChat={onChat} />
+      <Inspector graph={graph} item={current} items={items} counts={counts} onChat={onChat} />
     </div>
   </>;
 }

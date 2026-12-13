@@ -172,7 +172,7 @@ function buildPrompt(
     skillBlock,
     agentBlock,
   ].filter(Boolean).join("\n");
-  if (!hasSession && input.excerpt.trim()) {
+  if ((!hasSession || input.key.startsWith("relations:")) && input.excerpt.trim()) {
     return `${header}\n\n[현재 화면의 해당 원문]\n${input.excerpt.trim()}\n\n[소유자 요청]\n${cleanPrompt}`;
   }
   return `${header}\n\n[소유자 요청]\n${cleanPrompt}`;

@@ -4,6 +4,8 @@ import {
   IconArchive, IconArrowRight, IconBook2, IconCalendar, IconChecklist, IconCode, IconDeviceGamepad2,
   IconFileText, IconFlag, IconFlask, IconPencil, IconRoute, IconUsers,
 } from "@tabler/icons-react";
+import { BacklinksBar } from "./OntologyMap";
+import type { OntologyGraph } from "./ontology";
 import { Documents, Reader, SourceLine } from "./Documents";
 import { planningSections, subsections, type Source } from "./model";
 import { ChatTrigger, type ChatSummary, type ChatTarget } from "./ChatDrawer";
@@ -121,14 +123,14 @@ function DraftPage({ page, counts = {}, onChat = () => {}, ...props }: Props & {
   </>;
 }
 
-export function Planning({ source, docs, selected, counts = {}, onChat = () => {} }: Props & { selected: string }) {
+export function Planning({ source, docs, graph, selected, counts = {}, onChat = () => {} }: Props & { selected: string; graph: OntologyGraph }) {
   const { current, archive } = planningSections(source.body);
   const guide = docs.find(d => d.id === "planning-guide");
   const showGuide = selected === "guide" && !!guide;
   const archived = archive.find(s => String(s.index) === selected);
   const page = current.find(s => s.key === selected || String(s.index) === selected)
     ?? current.find(s => s.key === "manifest") ?? current[0];
-  if (!page) return <Documents source={source} docs={docs} selected={Number(selected)} />;
+  if (!page) return <Documents graph={graph} source={source} docs={docs} selected={Number(selected)} />;
   const next = current[current.indexOf(page) + 1];
   const origin = showGuide ? guide : source;
   return <div className="dv-plan">
@@ -149,7 +151,7 @@ export function Planning({ source, docs, selected, counts = {}, onChat = () => {
         <IconArchive size={17} />이전 기획 <small>{archive.length}</small>
       </a>}
     </nav>
-    {archived ? <Documents source={source} docs={docs} selected={archived.index} archiveStart={archive[0]!.index} counts={counts} onChat={onChat} />
+    {archived ? <Documents graph={graph} source={source} docs={docs} selected={archived.index} archiveStart={archive[0]!.index} counts={counts} onChat={onChat} />
       : <article className={"dv-paper dv-plan-page" + (!showGuide && page.key === "manifest" ? " dv-manifest" : "")}>
         {showGuide ? <>
           <div className="dv-kicker">공개 자료 조사</div>
@@ -157,6 +159,7 @@ export function Planning({ source, docs, selected, counts = {}, onChat = () => {
         </> : page.key === "manifest" ? <Manifest page={page} source={source} docs={docs} counts={counts} onChat={onChat} />
           : page.key === "journey" ? <Journey page={page} source={source} docs={docs} counts={counts} onChat={onChat} />
           : <DraftPage page={page} source={source} docs={docs} counts={counts} onChat={onChat} />}
+        <BacklinksBar docId={origin.id} graph={graph} />
         <div className="dv-plan-end">
           <SourceLine source={origin} />
           {!showGuide && next && <a className="dv-link" href={pageUrl(next)}>

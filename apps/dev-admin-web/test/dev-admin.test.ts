@@ -9,7 +9,7 @@ import { buildCliInvocation, createChatMiddleware, parseCliJson, parseStreamLine
 import { createGitMiddleware } from "../dev-git.ts";
 import { extractInlineSkill, loadCapabilities, parseFrontmatter } from "../dev-chat-capabilities.ts";
 import { domains, endpoints, planningSections, sections, sectionIndex, subsections } from "../src/dev-admin/model.ts";
-import { buildOntology } from "../src/dev-admin/ontology.ts";
+import { affected, buildOntology, resolveLink } from "../src/dev-admin/ontology.ts";
 import { parseWireframe } from "../src/dev-admin/RichBlocks.tsx";
 
 test("도메인 이름과 분류는 설계 표에서 가져오고 이후 절의 표를 섞지 않는다", () => {
@@ -230,7 +230,7 @@ test("로컬 Git 미들웨어는 경로 이탈을 차단하고 diff와 상태 �
   assert.equal((await fetch(base + "/diff?repo=zm-docs&path=../secret.txt", { headers })).status, 400);
 });
 
-test("온톨로지 분석기는 문서 위계·역링크·정합성 점검과 와이어프레임 문법을 해석한다", () => {
+test("온톨로지 분석기는 문서 인용·역링크·정합성 점검과 와이어프레임 문법을 해석한다", () => {
   const sampleDocs = [
     { id: "requirements", path: "docs/projects/eekoo/requirements.md", title: "제품 기획", date: "2026-12-13", body: "# 기획\n## 매니페스트\nDEC-0001과 DEC-0002를 따른다. [정책](policies.md#없는절)" },
     { id: "policies", path: "docs/projects/eekoo/policies.md", title: "운영 정책", date: "2026-12-13", body: "# 정책\n## 계정\n규칙" },
@@ -249,4 +249,59 @@ test("온톨로지 분석기는 문서 위계·역링크·정합성 점검과 �
   assert.equal(wf.title, "시험 화면");
   assert.equal(wf.blocks.length, 3);
   assert.equal(wf.blocks[1]?.kind, "cards");
+});
+
+test("결정의 대체는 앞머리만 읽고 양쪽에 적은 대체 관계는 한 번만 표시한다", async t => {
+  const root = await mkdtemp(join(tmpdir(), "eekoo-decisions-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = join(root, "docs", "governance", "decisions");
+  await mkdir(dir, { recursive: true });
+  const save = (id: string, fields: string, body: string) =>
+    writeFile(join(dir, id + "-sample.md"), "---\nprojects:\n  - PRJ-003\n" + fields + "\n---\n# 결정\n" + body);
+  await save("DEC-0001", "status: superseded\nsuperseded_by: DEC-0002", "이전 결정");
+  await save("DEC-0002", "status: accepted\nsupersedes:\n  - DEC-0001", "DEC-0001의 후속 결정");
+  await save("DEC-0003", "status: accepted\nsupersedes: null", "DEC-0002를 대체하지 않는다.");
+  const { docs } = await library(root, root);
+  assert.equal(docs.length, 3);
+  assert.deepEqual(docs[1]?.supersedes, ["DEC-0001"]);
+  assert.deepEqual(docs[2]?.supersededBy, ["DEC-0002"]);
+  const graph = buildOntology(docs);
+  assert.deepEqual(graph.relations.filter(r => r.kind === "대체").map(r => [r.from, r.to]), [["DEC-0001","DEC-0002"]]);
+  assert.equal(graph.incoming.get("DEC-0003")?.[0]?.kind, "인용");
+});
+
+test("문서 안내에 적힌 결정과 과거 기록을 구분하고 같은 인용을 역방향으로 추가하지 않는다", () => {
+  const doc = (id: string, body: string, status?: string) => ({ id, path: id + ".md", title: id, date: "", body, status });
+  const g = buildOntology([
+    doc("index", "# 안내\n## 현재\n[방향](DEC-0001.md)과 DEC-0001\n## 재기획 이전의 진행 기록\nDEC-0002"),
+    doc("update-2026-12-13", "# 기록\n당시의 DEC-0001"),
+    doc("DEC-0001", "# 방향\n설명", "accepted"),
+    doc("DEC-0002", "# 과거\n설명", "superseded"),
+  ]);
+  assert.deepEqual(g.lint, []);
+  assert.equal(g.incoming.get("index")?.length, 2);
+  assert.equal(g.outgoing.has("index"), false);
+  assert.deepEqual(affected(g,"DEC-0001").documents.map(d => d.to), ["index"]);
+  assert.deepEqual(affected(g,"DEC-0002").documents, []);
+});
+
+test("업무 관계는 실제 도메인과 근거 절을 요구하고 미결 질문과 변경 후보를 유지한다", () => {
+  const map = domains("## 도메인 후보\n| 도메인 후보 | 설명 | 개념 |\n| 1. 사람 | 사람 | 회원 |\n| 2. 팀 | 팀 | 스튜디오 |");
+  const row = "| 01 회원 | 가입 | 02 스튜디오 | 미결 | 누가 승인할까? | [가입 규칙](policies.md#가입-승인) |";
+  const design = {
+    id: "architecture", path: "architecture.md", title: "설계", date: "",
+    body: ["# 설계","## 업무 데이터의 연결",row,row,row.replace("02 ","99 "),row.replace("#가입-승인","#없는-절")].join("\n"),
+  };
+  const rules = { id: "policies", path: "policies.md", title: "정책", date: "", body: "# 정책\n## 팀\n### 가입 승인\n미정" };
+  const g = buildOntology([design,rules], map);
+  assert.equal(g.concepts.size, 2);
+  assert.equal(g.links.length, 1);
+  assert.equal(g.links[0]?.state, "미결");
+  assert.equal(g.links[0]?.evidence[0]?.href, "#policies/0/" + encodeURIComponent("가입-승인"));
+  assert.equal(resolveLink(design, "policies.md#팀", [rules])?.href, "#policies/0");
+  assert.equal(affected(g, "policies").links[0]?.note, "누가 승인할까?");
+  assert.ok(g.lint.some(l => l.message.includes("중복")));
+  assert.ok(g.lint.some(l => l.message.includes("도메인 번호")));
+  assert.ok(g.lint.some(l => l.kind === "broken-anchor"));
+  assert.ok(g.lint.some(l => l.message.includes("유효한 근거")));
 });

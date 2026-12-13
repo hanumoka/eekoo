@@ -4,6 +4,8 @@ export type Source = {
   title: string;
   date: string;
   status?: string;
+  supersedes?: string[];
+  supersededBy?: string[];
   body: string;
 };
 export type Views = {
@@ -43,8 +45,8 @@ export type Endpoint = {
 };
 
 export const designations = {
-  requirements: "제품 기획", policies: "운영 정책", architecture: "아키텍처",
-  contracts: "설계와 계약", api: "API 명세",
+  index: "문서 안내", requirements: "제품 기획", policies: "운영 정책", architecture: "아키텍처",
+  contracts: "계약 초안", api: "API 명세",
 };
 export const groups = ["팀과 협업", "게임과 커뮤니티", "서비스 확장"];
 const clean = (text: string) => text.replace(/\*\*|\x60/g, "").trim();
@@ -139,3 +141,24 @@ export function sectionIndex(body: string, fragment: string) {
 }
 
 export const match = (text: string, term: string) => text.toLowerCase().includes(term.trim().toLowerCase());
+
+// The same boundary applies to readers, search, citations and the impact view.
+export function archiveStart(doc: Source) {
+  const entries = sections(doc.body);
+  const first: Record<string, string> = {
+    index: "재기획 이전의 진행 기록",
+    requirements: "게임 커뮤니티의 확정 범위",
+    architecture: "큰 그림",
+  };
+  const index = entries.findIndex(s => s.title === first[doc.id] || s.title.startsWith("전환 전 앱 플랫폼 명세"));
+  return index < 0 ? entries.length : index;
+}
+
+export function docHref(id: string, section?: number) {
+  if (id.startsWith("DEC-")) return "#history/" + id;
+  return "#" + id + (section == null ? "" : "/" + section);
+}
+
+export function keyFromHash(value: string) {
+  try { return decodeURIComponent(value); } catch { return ""; }
+}

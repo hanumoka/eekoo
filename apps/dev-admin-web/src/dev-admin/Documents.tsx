@@ -2,10 +2,10 @@ import { isValidElement, useState, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { IconArrowRight, IconChevronRight, IconCopy, IconFileText, IconSearch } from "@tabler/icons-react";
-import { endpoints, match, sections, sectionIndex, type Source } from "./model";
+import { archiveStart as boundaryOf, endpoints, match, sections, sectionIndex, type Source } from "./model";
 import { ChatTrigger, type ChatSummary, type ChatTarget } from "./ChatDrawer";
 import { BacklinksBar } from "./OntologyMap";
-import { extractRelatedDecisions, type OntologyGraph } from "./ontology";
+import { resolveLink, extractRelatedDecisions, type OntologyGraph } from "./ontology";
 import { MermaidBlock, RichTable, WireframeBlock } from "./RichBlocks";
 
 const status: Record<string, string> = {
@@ -21,6 +21,8 @@ export function Reader({ body, docs = [], source, components }: {
   function link(href: string | undefined, children: ReactNode) {
     if (!href) return children;
     if (/^https:\/\//.test(href)) return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
+    const resolved = source && resolveLink(source,href,docs);
+    if (resolved && resolved.index !== -1) return <a href={resolved.href}>{children}</a>;
     const decision = href.match(/DEC-\d+/)?.[0];
     if (decision && docs.some(d => d.id === decision)) return <a href={"#history/" + decision}>{children}</a>;
     const [path, section] = href.split("#");
@@ -68,8 +70,7 @@ export function Documents({ source, docs, selected, archiveStart, graph, counts 
   const entries = sections(source.body).map((s, i) => ({ ...s, i }));
   const visible = entries.slice(archiveStart ?? 0).filter(s => match(s.title + " " + s.text, filter));
   const focused = visible.find(s => s.i === selected) ?? visible[0];
-  const archive = archiveStart ?? (source.id === "architecture" ? 3 :
-    entries.findIndex(s => s.title.startsWith("전환 전")));
+  const archive = archiveStart ?? boundaryOf(source);
   const notes: Record<string, string> = {
     requirements: "서비스의 목적과 이용자별 경험을 확인합니다.",
     policies: "회원, 스튜디오 담당자와 서비스 운영자의 권한과 적용 기준을 확인합니다.",
@@ -84,7 +85,7 @@ export function Documents({ source, docs, selected, archiveStart, graph, counts 
         <Filter value={filter} onChange={setFilter} label="문서 안에서 검색" />
         <div className="dv-index-list">
           {visible.map(s => <a key={s.i} href={"#" + source.id + "/" + s.i} aria-current={focused === s ? "true" : undefined}>
-            <small>{String(s.i + 1 - (archiveStart ?? 0)).padStart(2,"0")}</small>{s.title}
+            <small>{String(s.i + 1 - (archiveStart ?? 0)).padStart(2,"0")}</small>{archiveStart===undefined && s.i>=archive?"이전 · ":""}{s.title}
           </a>)}
         </div>
       </div>
