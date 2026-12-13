@@ -109,20 +109,22 @@ export function SkillPicker({
   engine,
   skills,
   selected,
-  initialFilter,
+  fromSlash,
+  slashQuery,
   onPick,
   onClose,
 }: {
   engine: ChatEngine;
   skills: SkillItem[];
   selected: string;
-  initialFilter: string;
+  fromSlash: boolean;
+  slashQuery: string;
   onPick: (skill: SkillItem) => void;
   onClose: () => void;
 }) {
-  const [query, setQuery] = useState(initialFilter);
+  const [query, setQuery] = useState("");
   const available = useMemo(() => {
-    const q = (initialFilter || query).trim().toLowerCase();
+    const q = (fromSlash ? slashQuery : query).trim().toLowerCase();
     return skills.filter(s => {
       if (!s.engines.includes(engine)) return false;
       if (!q) return true;
@@ -130,7 +132,7 @@ export function SkillPicker({
         || s.description.toLowerCase().includes(q)
         || SCOPE_LABEL[s.scope].toLowerCase().includes(q);
     });
-  }, [skills, engine, query, initialFilter]);
+  }, [skills, engine, query, fromSlash, slashQuery]);
 
   const groups = useMemo(() => {
     const rec = available.filter(s => s.recommended);
@@ -145,17 +147,21 @@ export function SkillPicker({
 
   return <div className="dv-skill-pop" role="dialog" aria-label="스킬 선택">
     <div className="dv-skill-pop-head">
-      <div className="dv-skill-pop-search">
-        <IconSearch size={14} />
-        <input
-          type="search"
-          value={initialFilter ? "/" + initialFilter : query}
-          readOnly={Boolean(initialFilter)}
-          onChange={e => setQuery(e.target.value)}
-          placeholder="스킬 이름·설명 검색…"
-          autoFocus={!initialFilter}
-        />
-      </div>
+      {fromSlash
+        ? <div className="dv-skill-pop-slash">
+            <IconSparkles size={14} />
+            <span><code>/{slashQuery}</code> 일치 스킬 {available.length}개</span>
+          </div>
+        : <div className="dv-skill-pop-search">
+            <IconSearch size={14} />
+            <input
+              type="search"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder="스킬 이름·설명 검색…"
+              autoFocus
+            />
+          </div>}
       <button type="button" className="dv-skill-pop-close" onClick={onClose} aria-label="스킬 목록 닫기"><IconX size={15} /></button>
     </div>
     <div className="dv-skill-pop-list">

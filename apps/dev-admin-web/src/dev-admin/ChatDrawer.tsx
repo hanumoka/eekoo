@@ -177,13 +177,17 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (showSkills) { setShowSkills(false); return; }
+      if (skillPopOpen) {
+        setShowSkills(false);
+        if (slashMatch) setInput("");
+        return;
+      }
       onClose();
     };
     window.addEventListener("keydown", onKey);
     boxRef.current?.focus();
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, target.key, showSkills]);
+  }, [onClose, target.key, skillPopOpen, slashMatch]);
 
   async function send(text: string) {
     const trimmed = text.trim();
@@ -379,7 +383,8 @@ export function ChatDrawer({ target, docs, totalThreads = 0, onClose, onApplied,
         engine={engine}
         skills={caps.skills}
         selected={selectedSkill}
-        initialFilter={slashQuery}
+        fromSlash={Boolean(slashMatch)}
+        slashQuery={slashQuery}
         onPick={pickSkill}
         onClose={() => { setShowSkills(false); if (slashMatch) setInput(""); }}
       />}
