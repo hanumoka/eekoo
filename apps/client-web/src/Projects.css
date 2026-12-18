@@ -79,6 +79,23 @@
 .pr .pr-roles label:has(:checked), .pr .pr-role-links a:hover { border-color: var(--z-accent); color: var(--z-accent); }
 .pr .pr-roles label:focus-within, .pr .pr-role-links a:focus-visible { outline: 2px solid var(--z-accent); outline-offset: 2px; }
 
+.pr .pr-external { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--z-edge); overflow-wrap: anywhere; }
+.pr-external small { margin-left: 4px; }
+.pr-external input[type="text"] {
+  width: 100%; min-width: 0; min-height: 44px; margin-top: 8px; padding: 10px 12px;
+  background: var(--z-base); color: var(--z-text); border: 1px solid var(--z-dim); border-radius: var(--z-radius);
+}
+.pr-external input::placeholder { color: var(--z-dim); }
+.pr-external input[aria-invalid="true"] { border-color: var(--z-bad); }
+.pr-external .pr-check { margin-top: 8px; min-height: 44px; }
+.pr-external input[type="checkbox"] { accent-color: var(--z-accent); }
+.pr-destination > div { flex: 1; min-width: min(180px, 75%); }
+.pr-destination :is(strong, small) { display: block; overflow-wrap: anywhere; }
+.pr-destination strong { font-size: 17px; }
+.pr-destination .button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px; }
+.pr .pr-destination .button svg { color: currentColor; }
+.pr :is(.pr-external input, .pr-destination a):focus-visible { outline: 2px solid var(--z-accent); outline-offset: 2px; }
+
 .pr-sent-list { margin-block: 32px 40px; }
 .pr-response, .pr-talk { overflow-wrap: anywhere; word-break: keep-all; }
 .pr-response { display: block; padding-block: 16px; text-decoration: none; }

@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { IconCheck, IconDeviceGamepad2, IconLink } from "@tabler/icons-react";
+import { IconCheck, IconDeviceGamepad2, IconExternalLink, IconLink, IconWorld } from "@tabler/icons-react";
 import { api } from "@zm/api-client";
 import {
-  projectApplicationSchema, projectPageSchema, projectSections, type ProjectAccess, type ProjectDetail,
+  externalUrlSchema, projectApplicationSchema, projectPageSchema, projectSections, type ProjectAccess, type ProjectDetail,
   type ProjectPage, type ProjectPublication, type ProjectSection, type RoleChoice,
 } from "@zm/platform-contracts";
 import { Link, paths } from "@zm/ui/router";
@@ -38,6 +38,7 @@ function Editor({ id, section, page, roles, run, busy }: Controls & {
   const original = new Set(page.roleIds);
   const missing = [...selected].filter(id => !roles.some(role => role.id === id && (role.active || original.has(id))));
   const changed = value.content.trim() !== page.content || value.published !== page.published ||
+    value.externalLink?.url !== page.externalLink?.url || value.externalLink?.published !== page.externalLink?.published ||
     selected.size !== original.size || [...selected].some(id => !original.has(id));
   const stale = page.revision !== value.revision;
   const to = paths.publication(id, section);
@@ -77,7 +78,8 @@ function Editor({ id, section, page, roles, run, busy }: Controls & {
     <label className="pr-check"><input type="checkbox" disabled={busy} checked={value.published}
       onChange={e => edit({ ...value, published: e.target.checked })} />{name} 공개</label>
     <p>{value.published ? "저장하면 누구나 검색하고 읽을 수 있습니다." : "저장하면 프로젝트를 관리하는 사람만 읽을 수 있습니다."}</p>
-    {!parsed.success && <p role="alert">{parsed.error.issues[0]?.message}</p>}
+    {section === "intro" && <ExternalLinkEditor page={value} edit={edit} busy={busy} />}
+    {!parsed.success && parsed.error.issues[0]?.path[0] !== "externalLink" && <p role="alert">{parsed.error.issues[0]?.message}</p>}
     {stale && <div role="alert">다른 사람이 먼저 수정했습니다. 작성한 내용을 복사한 뒤 새 글을 확인하세요.
       <button type="button" onClick={() => edit(null)}>최신 글 불러오기</button></div>}
     <div className="pr-actions">
@@ -93,6 +95,46 @@ function Editor({ id, section, page, roles, run, busy }: Controls & {
     </div>
     {copy && <p role="status">{copy}</p>}
   </form>;
+}
+
+function ExternalLinkEditor({ page, edit, busy }: { page: ProjectPage; edit: (value: ProjectPage) => void; busy: boolean }) {
+  const link = page.externalLink;
+  const parsed = link && externalUrlSchema.safeParse(link.url);
+  return <fieldset className="pr-external" disabled={busy}>
+    <label htmlFor="pr-destination">외부 링크 <small>선택 사항</small></label>
+    <input id="pr-destination" type="text" inputMode="url" autoCapitalize="none" autoComplete="off" spellCheck={false}
+      placeholder="https://example.com" value={link?.url ?? ""} aria-describedby="pr-url-help"
+      aria-invalid={!!parsed && !parsed.success} onChange={e => {
+        const url = e.target.value;
+        edit({ ...page, externalLink: url.trim() ? { url, published: false } : null });
+      }} />
+    <div id="pr-url-help">
+      {parsed && !parsed.success ? <p role="alert">{parsed.error.issues[0]?.message}</p>
+        : !link ? <p>방문자가 이용할 사이트 주소를 입력하세요. 주소만 저장하면 공개되지 않습니다.</p>
+        : <p>개인용 초대 주소나 비밀번호가 포함된 링크는 올리지 마세요.</p>}
+    </div>
+    {link && <label className="pr-check">
+      <input type="checkbox" checked={link.published} disabled={!parsed?.success}
+        onChange={e => edit({ ...page, externalLink: { ...link, published: e.target.checked } })} />
+      소개에 링크 표시
+    </label>}
+    {link && parsed?.success && <p>{link.published
+      ? page.published ? `저장하면 방문자가 ${new URL(parsed.data).host} 사이트로 이동할 수 있습니다.`
+        : "소개를 공개할 때 링크도 함께 표시됩니다."
+      : "저장하면 프로젝트를 관리하는 사람만 주소를 볼 수 있습니다."}</p>}
+  </fieldset>;
+}
+
+function ExternalDestination({ address, web }: { address: string; web: boolean }) {
+  const parsed = externalUrlSchema.safeParse(address);
+  if (!parsed.success) return null;
+  return <div className="pr-output pr-destination">
+    <IconWorld aria-hidden="true" size={26} />
+    <div><strong dir="ltr">{new URL(parsed.data).host}</strong><small>외부 사이트가 새 탭에서 열립니다.</small></div>
+    <a className="button primary" href={parsed.data} target="_blank" rel="noopener noreferrer ugc" referrerPolicy="no-referrer">
+      {web ? "웹 서비스 열기" : "외부 사이트 열기"}<IconExternalLink aria-hidden="true" size={18} />
+    </a>
+  </div>;
 }
 
 export function Publication({ page, kind, access, fallback, busy, run }: Controls & {
@@ -112,6 +154,7 @@ export function Publication({ page, kind, access, fallback, busy, run }: Control
           aria-label={`${role.name} 모집 글 찾기`}>{role.name}</Link>)}
       </div>}
       <div className="pr-body">{page.content}</div>
+      {page.section === "intro" && page.externalUrl && <ExternalDestination address={page.externalUrl} web={page.kind === "web"} />}
       {page.game && <div className="pr-output">
         <IconDeviceGamepad2 aria-hidden="true" /><strong>{page.game.name}</strong>
         <Link className="button primary" to={paths.game(page.game.id)}>게임 보기</Link>

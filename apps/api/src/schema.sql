@@ -294,6 +294,11 @@ CREATE TABLE IF NOT EXISTS project_pages (
   PRIMARY KEY(project_id, section),
   CHECK (NOT published OR length(trim(content))>0)
 );
+-- Existing introductions stay link-free. A stored address is private until explicitly selected.
+ALTER TABLE project_pages ADD COLUMN IF NOT EXISTS external_url text
+  CHECK (external_url IS NULL OR (section='intro' AND external_url LIKE 'https://%' AND length(external_url)<=2048));
+ALTER TABLE project_pages ADD COLUMN IF NOT EXISTS link_published boolean NOT NULL DEFAULT false
+  CHECK (NOT link_published OR external_url IS NOT NULL);
 CREATE TABLE IF NOT EXISTS project_applications (
   project_id uuid NOT NULL REFERENCES projects(id),
   user_id uuid NOT NULL REFERENCES users(id),

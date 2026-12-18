@@ -37,8 +37,22 @@ export interface ManagedRole extends RecruitmentRole { active: boolean; revision
 export type RoleChoice = RecruitmentRole & { active: boolean };
 
 
+// The same parser runs in the editor and at the API boundary. Render only the normalized destination.
+export const externalUrlSchema = z.string().trim().transform((raw, ctx) => {
+  const authority = /^https:\/\/([^/?#]+)/i.exec(raw)?.[1];
+  if (authority && !authority.includes("@") && raw.length <= 2048 &&
+      !/[\s\\\p{Cc}\p{Cf}]/u.test(raw) && URL.canParse(raw)) {
+    const url = new URL(raw);
+    if (url.protocol === "https:" && url.hostname && !url.username && !url.password && url.href.length <= 2048)
+      return url.href;
+  }
+  ctx.addIssue({ code: "custom", message: "로그인 정보와 공백이 없는 https:// 주소를 2,048자 이내로 입력해 주세요." });
+  return z.NEVER;
+});
+
 export const projectPageSchema = z.object({
   content: plainText(2000), published: z.boolean(), revision: z.number().int().nonnegative(),
+  externalLink: z.object({ url: externalUrlSchema, published: z.boolean() }).strict().nullable().optional(),
   roleIds: z.array(z.string().uuid().toLowerCase())
     .refine(ids => ids.length === new Set(ids).size, "같은 역할은 한 번만 선택해 주세요.").optional(),
 }).strict().refine(page => !page.published || page.content.length > 0, "공개할 내용을 입력해 주세요.");
@@ -111,6 +125,7 @@ export interface ProjectPublication {
   linked: boolean;
   roles?: RecruitmentRole[];
   game: ProjectGame | null;
+  externalUrl: string | null;
 }
 export interface ProjectAccess {
   userId: string;
@@ -127,4 +142,5 @@ export interface ProjectGameLink {
   revision: number;
   choices: ProjectGame[];
 }
-export type ProjectSearchItem = Pick<ProjectPublication, "id" | "name" | "kind" | "studioName" | "ended" | "content" | "game" | "roles">;
+export type ProjectSearchItem = Pick<ProjectPublication, "id" | "name" | "kind" | "studioName" | "ended" | "content" | "game" | "roles">
+  & { hasExternalLink: boolean };

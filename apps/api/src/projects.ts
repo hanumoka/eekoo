@@ -93,17 +93,24 @@ async function detail(db: PoolClient, userId: string, id: string): Promise<Proje
   const gameLink = project.kind === "game" && !project.studio ? await gameOptions(db, id, userId) : undefined;
   return { userId, ...project, pages: bySection, roleChoices, applications, gameLink };
 }
-const dbPages = "SELECT section,content,published,revision FROM project_pages WHERE project_id=$1";
+const editorFields = `content,published,revision,
+  CASE WHEN external_url IS NOT NULL THEN json_build_object('url',external_url,'published',link_published) END AS "externalLink"`;
+const dbPages = `SELECT section,${editorFields} FROM project_pages WHERE project_id=$1`;
 
 async function savePage(db: PoolClient, userId: string, id: string, section: ProjectSection, body: unknown) {
   const input = projectPageSchema.parse(body);
   const project = await current(db, userId, id);
   ensure(project.canManage, 403, "PROJECT_MANAGER_REQUIRED", "이 프로젝트를 관리하는 사람만 저장할 수 있습니다.");
   ensure(section === "recruit" || !input.roleIds, 400, "ROLES_ON_RECRUIT_ONLY");
+  ensure(section === "intro" || !input.externalLink, 400, "LINK_ON_INTRO_ONLY", "외부 링크는 프로젝트 소개에서만 설정할 수 있습니다.");
+  // An omitted field from an older editor keeps the stored link. An explicit null removes it.
   const saved = await one<ProjectPage>(db,
-    `UPDATE project_pages SET content=$3, published=$4, revision=revision+1
-     WHERE project_id=$1 AND section=$2 AND revision=$5 RETURNING content,published,revision`,
-    [id, section, input.content, input.published, input.revision]);
+    `UPDATE project_pages SET content=$3, published=$4, revision=revision+1,
+       external_url=CASE WHEN $6 THEN $7 ELSE external_url END,
+       link_published=CASE WHEN $6 THEN $8 ELSE link_published END
+     WHERE project_id=$1 AND section=$2 AND revision=$5 RETURNING ${editorFields}`,
+    [id, section, input.content, input.published, input.revision, input.externalLink !== undefined,
+      input.externalLink?.url ?? null, input.externalLink?.published ?? false]);
   ensure(saved, 409, "REVISION_CONFLICT");
   if (section === "recruit") {
     // Omitting roleIds in an older client must not silently remove existing links.
@@ -115,6 +122,7 @@ async function savePage(db: PoolClient, userId: string, id: string, section: Pro
 }
 
 // Search and shared URLs use the same publication conditions. Game availability is independent.
+const publicLink = "page.section='intro' AND page.published AND page.link_published AND page.external_url IS NOT NULL";
 const publicFields = (section: ProjectSection) => `p.id,p.name,p.kind,s.name AS "studioName",s.ended_at IS NOT NULL AS ended,page.content,
   CASE WHEN page.section='intro' AND ${PUBLIC_GAME_SQL}
     THEN json_build_object('id',a.id,'name',v.manifest->>'name') END AS game${section === "recruit" ? roleFields : ""}`;
@@ -129,7 +137,7 @@ const publicSource = `FROM projects p
 export async function searchProjects(db: PoolClient, section: ProjectSection, q: string, roleId?: string): Promise<ProjectSearchItem[]> {
   ensure(section === "recruit" || !roleId, 400, "ROLES_ON_RECRUIT_ONLY");
   const results = await db.query<ProjectSearchItem>(
-    `SELECT ${publicFields(section)} ${publicSource}
+    `SELECT ${publicFields(section)},(${publicLink}) AS "hasExternalLink" ${publicSource}
        AND page.section=$1 AND ($2='' OR strpos(lower(page.content),lower($2))>0
          OR (page.section='intro' AND strpos(lower(p.name),lower($2))>0))
        ${roleFilter}
@@ -140,6 +148,7 @@ export async function searchProjects(db: PoolClient, section: ProjectSection, q:
 
 export async function publicProjectPage(db: PoolClient, id: string, section: ProjectSection): Promise<ProjectPublication> {
   const page = await one<ProjectPublication>(db, `SELECT ${publicFields(section)},page.section,page.revision,
+      CASE WHEN ${publicLink} THEN page.external_url END AS "externalUrl",
       (s.ended_at IS NULL AND EXISTS (SELECT 1 FROM project_pages other WHERE other.project_id=p.id
         AND other.section<>page.section AND other.published)) AS linked
     ${publicSource} AND p.id=$1 AND page.section=$2`, [id, section]);

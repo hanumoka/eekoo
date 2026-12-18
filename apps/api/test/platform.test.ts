@@ -352,7 +352,8 @@ test('PostgreSQL + 실제 HTTP 정책 및 실패 경계 (실제 OAuth 네트워�
       const gameLink=async()=> (await guest.ok<{game:{id:string;name:string}|null}>('/projects/'+project.id+'/intro')).game;
       const hits=await search('두 사람');
       assert.equal(hits.length,1);assert.equal(hits[0]?.id,project.id);
-      assert.deepEqual(Object.keys(hits[0]!).sort(),['content','ended','game','id','kind','name','studioName']);
+      assert.deepEqual(Object.keys(hits[0]!).sort(),['content','ended','game','hasExternalLink','id','kind','name','studioName']);
+      assert.equal(hits[0]?.hasExternalLink, false);
       assert.deepEqual(hits[0]?.game,{id:older.id,name:'목록 시험 가'});
       assert.deepEqual(await gameLink(),hits[0]?.game);
       // 3) A new version keeps the publication time; publishing again after a stop moves the game to the top.

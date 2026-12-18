@@ -142,6 +142,7 @@ function Matches({ projects, games, section, q, filtered, clear }: Results & {
               <span className="discover-meta"><Icon size={19} aria-hidden="true" />{kinds[item.kind]}
                 {item.studioName && ` · ${item.studioName}`}{item.ended && " · 활동 종료"}
                 {item.game && <b>플레이 가능</b>}
+                {item.hasExternalLink && <b>외부 링크</b>}
               </span>
               <strong>{item.name}</strong>
               {item.roles && item.roles.length > 0 && <span className="discover-tags">

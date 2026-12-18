@@ -336,6 +336,49 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.equal((await db.pool.query('SELECT 1 FROM application_replies WHERE application_id=$1', [id])).rowCount, 0);
       assert.equal((await owner.ok<ProjectDetail>(path)).applications?.length, 1);
     });
+    await t.test('웹 서비스 주소는 공개를 선택한 소개에서만 보인다. 모집 글과 검색은 주소를 반환하지 않는다', async () => {
+      const project = await owner.ok<ProjectSummary>('/me/projects', 'POST',
+        { owner: 'personal', name: '여럿이 고르는 날짜', kind: 'web', requestId: randomUUID() });
+      const manage = '/me/projects/' + project.id;
+      const pub = '/projects/' + project.id;
+      const intro = manage + '/intro';
+      const page = { content: '모임 날짜를 맞춰 보세요.', published: true, revision: 0 };
+      const save = (revision: number, url: string, published: boolean) =>
+        ({ ...page, revision, externalLink: { url, published } });
+      const address = 'https://dates.example.test/calendar?group=weekend#start';
+      const search = (q: string) => guest.ok<ProjectSearchItem[]>('/projects?' + new URLSearchParams({ q }));
+      assert.equal((await guest.call(intro, 'PUT', save(0, address, true))).status, 401);
+      assert.equal((await alice.call(intro, 'PUT', save(0, address, true))).status, 404);
+      for (const url of [' ', 'http://dates.example.test', 'javascript:void(0)', '//dates.example.test',
+        'https:///dates.example.test', 'https://user@dates.example.test', 'https://a b.test', 'https://a\nb.test',
+        'https://dates.example.test/' + '가'.repeat(501)])
+        assert.equal((await owner.call(intro, 'PUT', save(0, url, true))).status, 400);
+      assert.equal((await owner.call(manage + '/recruit', 'PUT', save(0, address, true))).status, 400);
+      await owner.ok(manage + '/recruit', 'PUT', { ...page, content: '달력 그림 모집' });
+      await owner.ok(intro, 'PUT', save(0, address, false));
+      assert.equal((await owner.ok<ProjectDetail>(manage)).pages?.intro.externalLink?.url, address);
+      assert.equal((await guest.ok(pub + '/intro')).externalUrl, null);
+      assert.equal((await search('여럿이 고르는'))[0]?.hasExternalLink, false);
+      await owner.ok(intro, 'PUT', save(1, address, true));
+      assert.equal((await guest.ok(pub + '/intro')).externalUrl, address);
+      assert.equal((await guest.ok(pub + '/recruit')).externalUrl, null);
+      const results = await search('여럿이 고르는');
+      assert.equal(results[0]?.hasExternalLink, true);
+      assert.ok(!JSON.stringify(results).includes(address));
+      assert.deepEqual(await search('dates.example.test'), []);
+      assert.equal((await owner.call(intro, 'PUT', save(1, address, false))).status, 409);
+      await owner.ok(intro, 'PUT', { ...page, published: false, revision: 2 });
+      assert.equal((await guest.call(pub + '/intro')).status, 404);
+      assert.deepEqual(await search('여럿이 고르는'), []);
+      assert.equal((await guest.ok(pub + '/recruit')).linked, false);
+      await owner.ok(intro, 'PUT', { ...page, revision: 3 });
+      assert.equal((await guest.ok(pub + '/intro')).externalUrl, address);
+      await owner.ok(intro, 'PUT', save(4, address, false));
+      assert.equal((await guest.ok(pub + '/intro')).externalUrl, null);
+      assert.equal((await search('여럿이 고르는'))[0]?.hasExternalLink, false);
+      await owner.ok(intro, 'PUT', { ...page, revision: 5, externalLink: null });
+      assert.equal((await owner.ok<ProjectDetail>(manage)).pages?.intro.externalLink, null);
+    });
     await t.test('개인·스튜디오 운영, 참여, 두 공개 글과 지원은 프로젝트마다 독립적이다', async () => {
       const person = await alice.ok<UserView>('/me');
       const other = await owner.ok<UserView>('/me');
@@ -398,6 +441,12 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       for (const external of [{ allowed: true }, { allowed: true, mode: 'automatic' }, { allowed: false, mode: 'free' }])
         assert.equal((await alice.call(endpoint, 'POST', { ...team, external })).status, 400);
       const first = await alice.ok<ProjectSummary>(endpoint, 'POST', team);
+      const site = await alice.ok<ProjectSummary>(endpoint, 'POST', {
+        ...team, kind: 'web', name: '모임 달력', requestId: randomUUID(),
+      });
+      const website = { ...publish, content: '달력으로 가능한 날짜 찾기',
+        externalLink: { url: 'https://CALENDAR.example.test', published: true } };
+      await alice.ok(endpoint + '/' + site.id + '/intro', 'PUT', website);
       assert.equal(first.studio?.memberMode, 'free');
       assert.equal(first.studio?.externalMode, null);
       assert.equal(first.participantCount, 0);
@@ -417,6 +466,7 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       await db.pool.query("INSERT INTO studio_members(studio_id,user_id,role) VALUES($1,$2,'member')", [studio.id, other.id]);
       assert.equal((await owner.call(endpoint, 'POST', team)).status, 403);
       assert.equal((await owner.call(teamPath + '/recruit', 'PUT', publish)).status, 403);
+      assert.equal((await owner.call(endpoint + '/' + site.id + '/intro', 'PUT', { ...website, revision: 1 })).status, 403);
       assert.equal((await owner.ok<ProjectDetail>(teamPath)).pages, undefined);
       const projects = (await owner.ok<MyProjects>(endpoint)).projects;
       assert.equal(projects.find(t => t.id === first.id)?.participant, false);
@@ -436,6 +486,10 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.equal((await guest.call('/projects/' + first.id + '/recruit')).status, 404);
       assert.deepEqual(await search('두 사람이'), []);
       assert.equal((await guest.ok('/projects/' + open.id + '/intro')).ended, true);
+      const kept = await guest.ok('/projects/' + site.id + '/intro');
+      assert.equal(kept.ended, true);
+      assert.equal(kept.externalUrl, 'https://calendar.example.test/');
+      assert.equal(kept.game, null);
       assert.equal((await owner.call(teamPath)).status, 404);
       assert.equal((await db.pool.query('SELECT 1 FROM project_participants WHERE user_id=$1', [person.id])).rowCount, 0);
     });
