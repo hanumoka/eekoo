@@ -22,6 +22,10 @@ test("커뮤니티 화면 경로: 첫 화면은 게임 목록, 바탕화면은 /
   assert.deepEqual(parseRoute(paths.newVersion(id)), { name: "new-version", id });
   assert.deepEqual(parseRoute("/account"), { name: "account" });
   assert.deepEqual(parseRoute(paths.projects()), { name: "projects" });
+  assert.deepEqual(parseRoute(paths.activity()), { name: "activity" });
+  assert.deepEqual(parseRoute(paths.task("team-a", "task-1")), { name: "task", id: "team-a", taskId: "task-1" });
+  assert.deepEqual(parseRoute("/my/projects/team-a/tasks"), { name: "not-found" });
+  assert.deepEqual(parseRoute("/my/projects/team-a/tasks/task-1/edit"), { name: "not-found" });
   assert.deepEqual(parseRoute(paths.newProject()), { name: "new-project" });
   assert.deepEqual(parseRoute(paths.project("first")), { name: "project", id: "first" });
   for (const section of ["intro", "recruit"] as const)

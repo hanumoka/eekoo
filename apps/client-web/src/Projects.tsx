@@ -11,12 +11,14 @@ import { ProjectPages, Publication } from "./ProjectPages";
 import { ApplicationConversation, ApplicationLink } from "./ApplicationConversation";
 import { ParticipationControl, RequestNumber, ReviewRequest } from "./Participation";
 import { ReceivedFeedback } from "./ProjectFeedback";
+import { Activity, ProjectTasks, TaskPage } from "./ProjectTasks";
+import type { MyActivity, TaskDiscussion } from "@zm/platform-contracts";
 import { kinds, icons } from "./project-kinds";
 import desk from "./studio-desk.svg";
 import "./Projects.css";
 
 interface Controls { busy: boolean; run: RunAction }
-type ProjectRoute = Extract<Route, { name: "projects" | "new-project" | "project" | "application" | "publication" }>;
+type ProjectRoute = Extract<Route, { name: "activity" | "task" | "projects" | "new-project" | "project" | "application" | "publication" }>;
 const modes = { free: "자유 참여", automatic: "자동 참여", approval: "승인제", invite: "초대제" };
 const base = "/me/projects";
 
@@ -40,16 +42,27 @@ function useProjectData<T extends { userId?: string } | ProjectPublication>(path
   }, [path, userId, revision, attempt]);
   const status = error ? <div className="pr-actions"><span role="alert">{error}</span>
     <button onClick={() => retry(attempt + 1)}>다시 시도</button></div> : <p role="status">프로젝트를 불러오는 중입니다.</p>;
-  return { data, status };
+  return { data, status, reload: () => retry(n => n + 1) };
 }
 
 export function Projects({ route, user, ready, revision, ...controls }: Controls & {
   route: ProjectRoute; user: UserView | null; ready: boolean; revision: number;
 }): React.JSX.Element {
   const userId = user?.status === "active" && !user.requiresReauth ? user.id : undefined;
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    if (route.name !== "task" && route.name !== "activity" && route.name !== "project") return;
+    const check = () => setRefresh(n => n + 1);
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [route.name]);
+  const activity = useProjectData<MyActivity>(userId && route.name === "activity" ? base + "/activity" : null,
+    revision + refresh, userId);
+  const task = useProjectData<TaskDiscussion>(userId && route.name === "task"
+    ? `${base}/${route.id}/tasks/${route.taskId}` : null, revision + refresh, userId);
   const list = useProjectData<MyProjects>(userId && route.name === "projects" ? base : null, revision, userId);
   const studios = useProjectData<MyStudios>(userId && route.name === "new-project" ? "/me/studios" : null, revision, userId);
-  const detail = useProjectData<ProjectDetail>(userId && route.name === "project" ? base + "/" + route.id : null, revision, userId);
+  const detail = useProjectData<ProjectDetail>(userId && route.name === "project" ? base + "/" + route.id : null, revision + refresh, userId);
   const published = useProjectData<ProjectPublication>(route.name === "publication"
     ? paths.publication(route.id, route.section) : null, revision);
   const page = published.data;
@@ -65,9 +78,12 @@ export function Projects({ route, user, ready, revision, ...controls }: Controls
         {page.section === "recruit" ? "로그인하고 지원하기" : hasResult ? "로그인하고 의견 보내기" : "로그인하고 참여 조건 보기"}</Link> : null)
         : !userId ? <Link to={paths.account()}>계정 확인</Link> : access.status} />;
   }
-  if (!userId) return <section className="pr"><h1>내 프로젝트</h1>
+  if (!userId) return <section className="pr"><h1>{route.name === "activity" || route.name === "task" ? "내 활동" : "내 프로젝트"}</h1>
     <Link className="button primary" to={user ? paths.account() : paths.login(currentPath())}>{user ? "계정 확인" : "로그인"}</Link>
   </section>;
+  if (route.name === "activity") return activity.data ? <Activity data={activity.data} reload={activity.reload} /> : activity.status;
+  if (route.name === "task") return task.data ? <TaskPage {...controls} data={task.data} reload={task.reload} />
+    : <section className="pr"><Link className="pr-back" to={paths.activity()}>내 활동으로</Link>{task.status}</section>;
   if (route.name === "application") return <ApplicationConversation {...controls} userId={userId} revision={revision}
     projectId={route.id} applicationId={route.applicationId} />;
   if (route.name === "projects") return list.data ? <ProjectList {...list.data} {...controls} /> : list.status;
@@ -186,7 +202,8 @@ function Project({ project: p, ...controls }: Controls & { project: ProjectDetai
     <h1>{p.name}</h1>
     <p>{kinds[p.kind]} · {studio?.name ?? "개인 프로젝트"}</p>
     <div className="pr-grid">
-      <div>{p.pages ? <ProjectPages key={p.id} project={p} pages={p.pages} {...controls} />
+      <div>{p.work && <ProjectTasks projectId={p.id} work={p.work} {...controls} />}
+        {p.pages ? <ProjectPages key={p.id} project={p} pages={p.pages} {...controls} />
         : <section className="pr-panel"><h2>공개한 글</h2>
           {!p.intro && !p.recruit && <p>아직 공개한 글이 없습니다.</p>}
           <div className="pr-actions">

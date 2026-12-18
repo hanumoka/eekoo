@@ -22,8 +22,9 @@ export function CommunityLayout({
 }): React.JSX.Element {
   const browsing = route.name === "list" || route.name === "game" || route.name === "publication";
   const projects = route.name === "projects" || route.name === "new-project" || route.name === "project" || route.name === "application";
+  const activity = route.name === "activity" || route.name === "task";
   return (
-    <div className={projects || route.name === "publication" ? "community is-profile is-projects"
+    <div className={projects || activity || route.name === "publication" ? "community is-profile is-projects"
       : browsing ? "community is-profile is-browsing" : route.name === "profile" ? "community is-profile" : "community"}>
       <a className="skip-link" href="#community-main">본문으로 건너뛰기</a>
       <header className="community-header">
@@ -36,6 +37,7 @@ export function CommunityLayout({
           {busy && <span role="status" className="muted">처리 중…</span>}
           {!ready ? null : user ? (
             <>
+              <Link to={paths.activity()} ariaCurrent={activity}>내 활동</Link>
               <Link to={paths.projects()} ariaCurrent={projects}>내 프로젝트</Link>
               <Link to={paths.myGames()} ariaCurrent={route.name === "my-games"}>내 게임</Link>
               {user.operator && <a href={paths.admin()}>운영</a>}

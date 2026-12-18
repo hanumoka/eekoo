@@ -13,6 +13,7 @@ import { editorRoles, roleFields, roleFilter, setRoles } from "./recruitment-rol
 import { applicationDiscussion, receivedApplications, replyToApplication, sentApplications } from "./application-discussions.js";
 import { myJoinRequests, participation, pendingRequests, requestParticipation, resolveParticipation } from "./project-approval.js";
 import { feedbackInbox, sendFeedback } from "./project-feedback.js";
+import { projectWork, taskRequest, taskList } from "./project-tasks.js";
 
 // Called inside the platform transaction. Only a published page can grant an outsider
 // access to a join action. No page text, applicant or account details in this query.
@@ -87,7 +88,8 @@ export async function createProject(db: PoolClient, userId: string, body: unknow
 
 async function detail(db: PoolClient, userId: string, id: string): Promise<ProjectDetail> {
   const project = await current(db, userId, id);
-  const own = { userId, ...project, participation: project.studio ? await participation(db, id, userId) : null };
+  const own = { userId, ...project, participation: project.studio ? await participation(db, id, userId) : null,
+    work: project.participant ? await projectWork(db, id, userId) : undefined };
   if (!project.canManage) return own;
   const pages = await db.query<ProjectPage & { section: ProjectSection }>(dbPages, [id]);
   const applications = await receivedApplications(db, id);
@@ -228,11 +230,21 @@ async function apply(db: PoolClient, userId: string, id: string, body: unknown) 
 }
 
 export async function projectRequest(db: PoolClient, userId: string, method: string, route: string[], body: unknown, before?: unknown) {
+  if (method === "GET" && route.length === 1 && route[0] === "activity") {
+    const projects = (await visibleProjects(db, userId)).filter(p => p.participant);
+    return { userId, projects, tasks: await taskList(db, projects.map(p => p.id), userId),
+      sentApplications: await sentApplications(db, userId) };
+  }
   if (!route.length) {
     if (method === "GET") return myProjects(db, userId);
     if (method === "POST") return createProject(db, userId, body);
   } else {
     const id = idSchema.parse(route[0]);
+    if (route[1] === "tasks") {
+      const project = await current(db, userId, id);
+      ensure(project.participant, 404, "TASK_NOT_FOUND", "현재 참여 중인 프로젝트의 작업만 열 수 있습니다.");
+      return taskRequest(db, userId, project, method, route.slice(2), body, before);
+    }
     if (method === "POST" && route[1] === "join-requests") {
       if (route.length === 2) return requestParticipation(db, id, userId, body);
       if (route.length === 4 && route[3]) return resolveParticipation(db, id, userId, idSchema.parse(route[2]), route[3], body);

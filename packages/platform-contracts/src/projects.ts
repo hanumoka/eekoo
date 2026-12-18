@@ -88,6 +88,34 @@ export const applicationReplySchema = z.object({
   requestId: z.string().uuid(),
   message: plainText(500).refine(value => /[^\p{Cf}\s]/u.test(value), "답장을 입력해 주세요."),
 }).strict();
+export const taskStates = ["todo", "doing", "done"] as const;
+export type TaskState = (typeof taskStates)[number];
+export const createTaskSchema = z.object({
+  requestId: z.string().uuid(),
+  title: plainText(80).refine(value => /[^\p{Cf}\s]/u.test(value) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value),
+    "작업 이름을 한 줄로 입력해 주세요."),
+  description: plainText(1000).default(""),
+  assigneeId: z.string().uuid(),
+}).strict();
+const taskRevision = z.number().int().nonnegative();
+export const updateTaskSchema = z.union([
+  z.object({ revision: taskRevision, state: z.enum(taskStates) }).strict(),
+  z.object({ revision: taskRevision, assigneeId: z.string().uuid() }).strict(),
+]);
+export interface TaskMember { id: string; name: string | null; self: boolean }
+export interface ProjectTask {
+  id: string; projectId: string; title: string; state: TaskState; assigneeId: string | null;
+  revision: number; replyCount: number; updatedAt: string;
+}
+export interface ProjectWork { members: TaskMember[]; tasks: ProjectTask[] }
+export interface MyActivity {
+  userId: string; projects: ProjectSummary[]; tasks: ProjectTask[]; sentApplications: SentApplication[];
+}
+export interface TaskDiscussion {
+  userId: string; projectName: string; studioName: string | null; members: TaskMember[];
+  task: ProjectTask & { description: string; canAssign: boolean };
+  replies: { position: number; authorId: string | null; message: string; createdAt: string }[];
+}
 export type ApplicationSide = "applicant" | "manager";
 export interface ApplicationSummary {
   id: string;
@@ -131,6 +159,7 @@ export interface MyProjects {
 export type ProjectPage = z.infer<typeof projectPageSchema>;
 export interface ProjectDetail extends ProjectSummary {
   userId: string;
+  work?: ProjectWork;
   participation: Participation;
   pendingRequests?: PendingJoinRequest[];
   feedbackCount?: number;

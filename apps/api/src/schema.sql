@@ -285,6 +285,45 @@ CREATE TABLE IF NOT EXISTS project_participants (
   PRIMARY KEY(project_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS project_participants_user ON project_participants(user_id);
+-- Local to one period of participation. Rejoining does not restore old assignments.
+ALTER TABLE project_participants ADD COLUMN IF NOT EXISTS id uuid NOT NULL DEFAULT gen_random_uuid();
+CREATE UNIQUE INDEX IF NOT EXISTS participant_address ON project_participants(id);
+CREATE TABLE IF NOT EXISTS project_tasks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES projects(id),
+  creator_id uuid REFERENCES project_participants(id) ON DELETE SET NULL,
+  assignee_id uuid REFERENCES project_participants(id) ON DELETE SET NULL,
+  request_id uuid NOT NULL,
+  request_hash text NOT NULL,
+  title text NOT NULL CHECK (length(title) BETWEEN 1 AND 80),
+  description text NOT NULL CHECK (length(description)<=1000),
+  state text NOT NULL DEFAULT 'todo' CHECK (state IN ('todo','doing','done')),
+  revision integer NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(creator_id,request_id)
+);
+CREATE INDEX IF NOT EXISTS tasks_by_project ON project_tasks(project_id,updated_at DESC);
+CREATE INDEX IF NOT EXISTS tasks_by_assignee ON project_tasks(assignee_id);
+-- ON DELETE SET NULL is an assignment change too. Reject forms opened before departure.
+CREATE OR REPLACE FUNCTION vacate_project_task() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.revision := OLD.revision + 1;
+  NEW.updated_at := now();
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER vacate_project_task BEFORE UPDATE OF assignee_id ON project_tasks
+FOR EACH ROW WHEN (OLD.assignee_id IS NOT NULL AND NEW.assignee_id IS NULL)
+EXECUTE FUNCTION vacate_project_task();
+CREATE TABLE IF NOT EXISTS task_replies (
+  task_id uuid NOT NULL REFERENCES project_tasks(id) ON DELETE CASCADE,
+  position integer NOT NULL CHECK(position>0),
+  author_id uuid REFERENCES project_participants(id) ON DELETE SET NULL,
+  message text NOT NULL CHECK(length(message) BETWEEN 1 AND 500),
+  request_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(task_id,position),
+  UNIQUE(task_id,request_id)
+);
 -- A recruitment application is a conversation. Only a separate, current request can be approved.
 CREATE TABLE IF NOT EXISTS project_join_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

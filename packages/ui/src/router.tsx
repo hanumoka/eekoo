@@ -12,6 +12,8 @@ export type Route =
   | { name: "game"; id: string }
   | { name: "play"; id: string }
   | { name: "projects" }
+  | { name: "activity" }
+  | { name: "task"; id: string; taskId: string }
   | { name: "new-project" }
   | { name: "project"; id: string }
   | { name: "application"; id: string; applicationId: string }
@@ -45,9 +47,12 @@ export function parseRoute(pathname: string, search = ""): Route {
   if (parts[0] === "login" && parts.length === 1)
     return { name: "login", next: safeNext(new URLSearchParams(search).get("next")) };
   if (parts[0] === "account" && parts.length === 1) return { name: "account" };
+  if (parts[0] === "my" && id === "activity" && parts.length === 2) return { name: "activity" };
   if (parts[0] === "my" && id === "projects") {
     if (parts.length === 2) return { name: "projects" };
     if (parts.length === 3 && parts[2] === "new") return { name: "new-project" };
+    if (parts.length === 5 && parts[2] && segmentPattern.test(parts[2]) && parts[3] === "tasks" &&
+        parts[4] && segmentPattern.test(parts[4])) return { name: "task", id: parts[2], taskId: parts[4] };
     if (parts.length === 5 && parts[2] && segmentPattern.test(parts[2]) && parts[3] === "applications" &&
         parts[4] && segmentPattern.test(parts[4])) return { name: "application", id: parts[2], applicationId: parts[4] };
     if (parts.length === 3 && parts[2] && segmentPattern.test(parts[2])) return { name: "project", id: parts[2] };
@@ -76,6 +81,9 @@ export const paths = {
   game: (id: string): string => `/games/${encodeURIComponent(id)}`,
   play: (id: string): string => `/games/${encodeURIComponent(id)}/play`,
   projects: (): string => "/my/projects",
+  activity: (): string => "/my/activity",
+  task: (id: string, taskId: string): string =>
+    `/my/projects/${encodeURIComponent(id)}/tasks/${encodeURIComponent(taskId)}`,
   newProject: (): string => "/my/projects/new",
   project: (id: string): string => `/my/projects/${encodeURIComponent(id)}`,
   application: (id: string, applicationId: string): string =>

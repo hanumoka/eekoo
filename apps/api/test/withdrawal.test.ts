@@ -9,6 +9,7 @@ import pg from 'pg';
 import { createZip } from '@zm/cli';
 import { GAME_BUNDLE_LIMITS,type AppSessionView,type UserView,type WithdrawalPreview } from '@zm/platform-contracts';
 import type { FeedbackInbox, MyStudios, StudioView } from '@zm/platform-contracts';
+import type { MyActivity, TaskDiscussion } from '@zm/platform-contracts';
 import type { ApplicationDiscussion, ManagedRole, MyProjects, ProjectDetail, ProjectSearchItem, ProjectSummary } from '@zm/platform-contracts';
 import { Database } from '../src/db.js';
 import { workOnce } from '../src/worker.js';
@@ -427,6 +428,87 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.equal((await owner.call(otherPath + '/join-requests/' + pending.id + '/approve', 'POST', {})).status, 404);
       assert.equal((await db.pool.query('SELECT 1 FROM project_join_requests WHERE user_id=$1', [person.id])).rowCount, 0);
     });
+    await t.test('내 활동은 현재 참여 중인 프로젝트의 담당 작업만 연결하고 작업마다 대화와 권한을 따로 확인한다', async () => {
+      const other = new Client(base);
+      const person = await other.login('bob');
+      const studio = await owner.ok<StudioView>('/me/studios', 'POST', { name: '그림 도구 팀', requestId: randomUUID() });
+      const basePath = '/me/projects';
+      const mine = () => other.ok<MyActivity>(basePath + '/activity');
+      const create = (name: string) => owner.ok<ProjectSummary>(basePath, 'POST', {
+        owner: 'studio', studioId: studio.id, kind: 'tool', requestId: randomUUID(), name,
+        external: { allowed: true, mode: 'free' },
+      });
+      const a = await create('공연 예매'), b = await create('일정 조율');
+      const first = basePath + '/' + a.id, second = basePath + '/' + b.id;
+      const intro = { content: '주말에 만나요', published: true, revision: 0 };
+      assert.equal((await guest.call(basePath + '/activity')).status, 401);
+      assert.equal((await owner.ok<ProjectDetail>(first)).work, undefined);
+      assert.equal((await owner.call(first + '/tasks', 'POST', {})).status, 404);
+      for (const p of [first, second]) {
+        await owner.ok(p + '/intro', 'PUT', intro);
+        await owner.ok(p + '/join', 'POST', {});
+        await other.ok(p + '/join', 'POST', { via: 'intro' });
+      }
+      const empty = await mine();
+      assert.equal(empty.projects.length, 2);
+      assert.deepEqual(empty.tasks, []);
+      const member = async (path: string) =>
+        (await other.ok<ProjectDetail>(path)).work!.members.find(x => x.self)!.id;
+      const who = await member(first), also = await member(second);
+      assert.notEqual(who, also);
+      assert.notEqual(who, person.id);
+      const task = { title: '날짜 선택 화면', description: '좌석이 남았는지 표시', requestId: randomUUID(), assigneeId: who };
+      const post = (path: string, input: typeof task) => owner.ok<{ id: string }>(path + '/tasks', 'POST', input);
+      assert.equal((await owner.call(second + '/tasks', 'POST', task)).status, 409);
+      assert.equal((await owner.call(first + '/tasks', 'POST', { ...task, title: ' ' })).status, 400);
+      const [one, retry] = await Promise.all([post(first, task), post(first, task)]);
+      assert.equal(one.id, retry.id);
+      assert.equal((await owner.call(first + '/tasks', 'POST', { ...task, title: '다른 일' })).status, 409);
+      const two = await post(second, { ...task, requestId: randomUUID(), assigneeId: also });
+      const own = (await owner.ok<ProjectDetail>(first)).work!.members.find(x => x.self)!.id;
+      await post(first, { ...task, requestId: randomUUID(), assigneeId: own, title: '담당자가 다른 작업' });
+      assert.deepEqual((await mine()).tasks.map(t => t.id).sort(), [one.id, two.id].sort());
+      const url = first + '/tasks/' + one.id, url2 = second + '/tasks/' + two.id;
+      const reply = { requestId: randomUUID(), message: '매진은 어떻게 표시할까요?' };
+      assert.equal((await other.call(second + '/tasks/' + one.id)).status, 404);
+      assert.equal((await other.call(second + '/tasks/' + one.id + '/replies', 'POST', reply)).status, 404);
+      assert.equal((await owner.call(url, 'PUT', { state: 'done', revision: 0 })).status, 403);
+      assert.equal((await other.call(url, 'PUT', { assigneeId: also, revision: 0 })).status, 409);
+      await other.ok(url, 'PUT', { state: 'doing', revision: 0 });
+      assert.equal((await other.call(url, 'PUT', { state: 'done', revision: 0 })).status, 409);
+      for (let i = 0; i < 2; i++) await other.ok(url + '/replies', 'POST', reply);
+      const opened = await owner.ok<TaskDiscussion>(url);
+      assert.equal(opened.task.replyCount, 1);
+      assert.equal(opened.task.state, 'doing');
+      assert.equal(opened.replies[0]?.authorId, who);
+      assert.deepEqual((await other.ok<TaskDiscussion>(url2)).replies, []);
+      assert.ok(!JSON.stringify(await guest.ok('/projects/' + a.id + '/intro')).includes(task.title));
+      assert.deepEqual(await guest.ok('/projects?section=intro&q=' + encodeURIComponent(reply.message)), []);
+      await owner.ok(url + '/replies', 'POST', { requestId: randomUUID(), message: '회색으로 표시해 주세요.' });
+      assert.equal((await other.ok<TaskDiscussion>(url + '?before=2')).replies.length, 1);
+      await other.ok(url2, 'PUT', { state: 'done', revision: 0 });
+      await db.pool.query('DELETE FROM project_participants WHERE id=$1', [who]);
+      assert.equal((await other.call(url)).status, 404);
+      assert.equal((await other.call(url + '/replies', 'POST', reply)).status, 404);
+      assert.equal((await other.call(url, 'PUT', { state: 'done', revision: 1 })).status, 404);
+      assert.deepEqual((await mine()).tasks.map(t => t.id), [two.id]);
+      assert.equal((await other.ok<TaskDiscussion>(url2)).task.state, 'done');
+      const vacated = await owner.ok<TaskDiscussion>(url);
+      assert.equal(vacated.task.assigneeId, null);
+      assert.equal(vacated.replies[0]?.authorId, null);
+      await other.ok(first + '/join', 'POST', { via: 'intro' });
+      assert.notEqual(await member(first), who);
+      assert.equal((await mine()).tasks.length, 1);
+      assert.equal((await owner.call(url, 'PUT', { assigneeId: own, revision: 1 })).status, 409);
+      await owner.ok(url, 'PUT', { assigneeId: await member(first), revision: vacated.task.revision });
+      assert.equal((await mine()).tasks.length, 2);
+      await db.pool.query('DELETE FROM project_participants WHERE id=$1', [own]);
+      assert.equal((await owner.call(url)).status, 404);
+      assert.equal((await owner.ok<ProjectDetail>(first)).work, undefined);
+      assert.equal((await withdraw(other)).result.status, 200);
+      assert.equal((await owner.ok<TaskDiscussion>(url2)).task.assigneeId, null);
+    });
+
     await t.test('구독 없이 공개 결과물에 의견을 보낸다. 개인 운영자나 현재 스튜디오 관리자만 읽는다', async () => {
       const maker = new Client(base);
       const author = await maker.login('bob');
