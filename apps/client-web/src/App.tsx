@@ -19,6 +19,7 @@ import { GamePlay } from "./GamePlay";
 import { MyGames } from "./MyGames";
 import { GameUpload } from "./GameUpload";
 import { MemberProfile } from "./MemberProfile";
+import { Portfolio } from "./Portfolio";
 import { Projects } from "./Projects";
 import { currentPath, Link, navigate, paths, rememberReturn, takeReturn, useRoute } from "@zm/ui/router";
 const Preview = lazy(() => import("./preview/Preview"));
@@ -260,6 +261,8 @@ export function App(): React.JSX.Element {
         case "new-version": return <GameUpload key={route.id} gameId={route.id} user={user} busy={busy} run={run} />;
         case "operator": return <p role="status">Admin 웹으로 이동합니다.</p>;
         case "profile": return <MemberProfile key={user?.id ?? "guest"} {...common} ready={ready} />;
+        case "my-portfolio": case "member": case "portfolio":
+          return <Portfolio key={`${user?.id}:${currentPath()}`} {...common} ready={ready} route={route} />;
         case "login": case "account": return <div className="community-account-page">
           <Account key={user?.id ?? "guest"} {...common} testMode={testMode} mailboxUrl={mailboxUrl} onWithdraw={secret => {
             acceptUser(null); if (secret) setLookupSecret(secret);

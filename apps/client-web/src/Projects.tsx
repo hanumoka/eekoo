@@ -12,6 +12,7 @@ import { ApplicationConversation, ApplicationLink } from "./ApplicationConversat
 import { ParticipationControl, RequestNumber, ReviewRequest } from "./Participation";
 import { ReceivedFeedback } from "./ProjectFeedback";
 import { NewsEditor, NewsReader } from "./ProjectNews";
+import { Outputs } from "./ProjectOutputs";
 import { Activity, ProjectTasks, TaskPage } from "./ProjectTasks";
 import type { MyActivity, TaskDiscussion } from "@zm/platform-contracts";
 import { kinds, icons } from "./project-kinds";
@@ -73,7 +74,7 @@ export function Projects({ route, user, ready, revision, ...controls }: Controls
   if (!ready) return <p role="status">계정을 확인하고 있습니다.</p>;
   if (route.name === "publication") {
     if (!page) return published.status;
-    const hasResult = page.section === "intro" && (page.game || page.externalUrl);
+    const hasResult = page.section === "intro" && (page.game || page.externalUrl || !!page.outputs?.length);
     return <Publication {...controls} page={page} kind={kinds[page.kind]} access={access.data} readerId={userId} revision={revision}
       fallback={!user ? (page.section === "recruit" || page.studioName || hasResult ? <Link className="button" to={paths.login(currentPath())}>
         {page.section === "recruit" ? "로그인하고 지원하기" : hasResult ? "로그인하고 의견 보내기" : "로그인하고 참여 조건 보기"}</Link> : null)
@@ -206,6 +207,7 @@ function Project({ project: p, ...controls }: Controls & { project: ProjectDetai
     <p>{kinds[p.kind]} · {studio?.name ?? "개인 프로젝트"}</p>
     <div className="pr-grid">
       <div>{p.work && <ProjectTasks projectId={p.id} work={p.work} {...controls} />}
+        {p.outputs && <Outputs project={p} outputs={p.outputs} {...controls} />}
         {p.pages ? <ProjectPages key={p.id} project={p} pages={p.pages} {...controls} />
         : <section className="pr-panel"><h2>공개한 글</h2>
           {!p.intro && !p.recruit && <p>아직 공개한 글이 없습니다.</p>}

@@ -6,15 +6,23 @@ import type { RunAction } from "@zm/ui/types";
 
 const path = (id: string) => `/me/projects/${id}/feedback`;
 
-export function FeedbackComposer({ page, busy, run }: {
-  page: ProjectPublication; busy: boolean; run: RunAction;
+export function FeedbackComposer({ page, outputId, busy, run }: {
+  page: ProjectPublication; outputId: string | undefined; busy: boolean; run: RunAction;
 }) {
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(false);
   const [message, setMessage] = useState("");
-  const [gameId, setGameId] = useState(page.game?.id ?? null);
+  const targets = [
+    ...(page.game ? [page.game] : []),
+    ...(page.externalUrl ? [{ id: "", name: new URL(page.externalUrl).host }] : []),
+    ...(page.outputs ?? []).map(o => ({ id: o.id, name: o.title })),
+  ];
+  const [target, setTarget] = useState(outputId ?? targets[0]?.id ?? "");
+  const current = targets.find(t => t.id === target);
+  const gameId = page.game?.id === target ? target : null;
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
-  const input = projectFeedbackSchema.safeParse({ requestId, gameId, message, revision: page.revision });
+  const input = projectFeedbackSchema.safeParse({ requestId, gameId, message, revision: page.revision,
+    ...(!gameId && target ? { outputId: target } : {}) });
   const recipient = page.studioName ? page.studioName + "의 관리자" : "이 프로젝트의 개인 제작자";
   return <section className="pr-feedback">
     <button className="pr-disclose" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -23,7 +31,7 @@ export function FeedbackComposer({ page, busy, run }: {
     {sent && <p className="pr-sent" role="status"><IconCheck size={18} />제작자에게 의견을 보냈습니다.</p>}
     {open && <form onSubmit={event => {
       event.preventDefault();
-      if (busy || !input.success) return;
+      if (busy || !input.success || !current) return;
       void run(async () => {
         await api(path(page.id), "POST", input.data);
         setRequestId(crypto.randomUUID());
@@ -33,13 +41,13 @@ export function FeedbackComposer({ page, busy, run }: {
       });
     }}>
       <p>{recipient}만 읽을 수 있습니다. 회원 이름과 이메일은 전달하지 않습니다.</p>
-      {page.game && page.externalUrl && <label>의견을 보낼 대상
-        <select disabled={busy} value={gameId ?? ""} onChange={e => {
-          setGameId(e.target.value || null);
+      {(targets.length > 1 || !current) && <label>의견을 보낼 대상
+        <select disabled={busy} value={target} onChange={e => {
+          setTarget(e.target.value);
           setRequestId(crypto.randomUUID());
         }}>
-          <option value={page.game.id}>{page.game.name}</option>
-          <option value="">{new URL(page.externalUrl).host}</option>
+          {!current && <option value={target} disabled>다른 결과물을 선택해 주세요.</option>}
+          {targets.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
       </label>}
       <div className="pr-label"><label htmlFor="pr-feedback-message">이용 의견</label>
@@ -50,7 +58,7 @@ export function FeedbackComposer({ page, busy, run }: {
       {message && !input.success && <p role="alert">{input.error.issues[0]?.message}</p>}
       <div className="pr-submit">
         <small>연락처 등 개인정보는 적지 마세요.</small>
-        <button className="primary" disabled={busy || !input.success}><IconSend aria-hidden="true" size={18} />의견 보내기</button>
+        <button className="primary" disabled={busy || !input.success || !current}><IconSend aria-hidden="true" size={18} />의견 보내기</button>
       </div>
     </form>}
   </section>;

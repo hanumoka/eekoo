@@ -1,0 +1,42 @@
+.pf-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 32px; }
+.member-profile .pf-heading h1 { margin: 0; }
+.pf { word-break: keep-all; overflow-wrap: anywhere; }
+.pf-grid { margin-top: 32px; display: grid; grid-template-columns: minmax(0, 2fr) minmax(264px, 1fr); gap: var(--z-gap); }
+.pf-grid section > p { margin: 6px 0 18px; }
+.pf-grid .pr-empty { border-top: 1px solid var(--z-edge); }
+.pf .pr-title a, .pf-label, .pf-sharing :is(h2, a, button), .pf-project h2 a {
+  display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+}
+.pf .pr-title a:hover, .pf-project h2 a:hover, .pf-sharing a:hover { text-decoration: underline; }
+.pf .pf-label, .pf-project svg, .pf .pr-empty svg { color: var(--z-accent); }
+.pf-label { font-size: 15px; font-weight: 650; }
+.pf h3 { margin: 6px 0; font-size: 19px; line-height: 1.45; }
+.pf-work { white-space: pre-wrap; font-size: 16px; line-height: 1.7; }
+.pf-choice, .pf-project { padding: 22px 0; border-top: 1px solid var(--z-edge); }
+.pf-choice .pr-title { margin-top: 12px; }
+.pf-sharing { display: grid; gap: 16px; padding: 24px; border: 1px solid var(--z-edge); background: var(--z-panel); border-radius: var(--z-radius); }
+.pf-sharing button { justify-content: center; white-space: normal; }
+.pf-sharing a { min-height: 44px; }
+.pf-sharing :is(button, p) { min-width: 0; }
+.pf-view { max-width: 760px; margin: auto; }
+.pf-view header { padding: 12px 0 32px; }
+.pf-view h1 { margin-top: 10px; }
+.pr .pf-project h2 { margin: 8px 0 16px; font-size: clamp(23px, 3vw, 28px); }
+.pf-project h2 a { color: var(--z-text); }
+.pf-project a.pf-result {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 14px;
+  padding: 18px 20px; border: 1px solid var(--z-edge); background: var(--z-header); border-radius: var(--z-radius);
+  text-decoration: none; color: var(--z-text);
+}
+.pf-project a.pf-result:hover { border-color: var(--z-accent); }
+.pf-result + .pf-result { margin-top: 12px; }
+.pf-result h3 { margin: 0 0 4px; font-size: 17px; }
+.pf-result svg { margin-top: 3px; }
+.pf-result .pf-work { color: var(--z-dim); }
+.pf :focus-visible { outline: 2px solid var(--z-accent); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .pf-grid { grid-template-columns: minmax(0,1fr); margin-top: 18px; }
+  .pf-choice .pr-title button { padding-inline: 12px; }
+  .pf-sharing { padding: 18px; }
+  .pf-project a.pf-result { gap: 8px; padding: 14px; }
+}

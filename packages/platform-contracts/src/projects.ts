@@ -63,14 +63,44 @@ export const projectApplicationSchema = z.object({
 export const projectFeedbackSchema = z.object({
   requestId: z.string().uuid(),
   revision: z.number().int().nonnegative(),
-  gameId: z.string().uuid().nullable(), // null selects the introduction's published external link.
+  gameId: z.string().uuid().nullable(),
+  outputId: z.string().uuid().optional(), // No game or output selects the introduction's published external link.
   message: plainText(500).refine(value => /[^\p{Cf}\s]/u.test(value), "의견을 입력해 주세요."),
-}).strict();
+}).strict().refine(value => !value.gameId || !value.outputId, "의견을 보낼 대상을 하나만 선택해 주세요.");
 export interface FeedbackInbox {
   userId: string;
   items: { id: string; result: string; message: string; createdAt: string }[];
   next: string | null;
 }
+
+const resultText = (limit: number) => plainText(limit).refine(value => /[^\p{Cf}\s]/u.test(value),
+  "내용을 입력해 주세요.");
+export const createOutputSchema = z.object({
+  requestId: z.string().uuid(),
+  title: resultText(80).refine(value => !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value), "결과물 이름은 한 줄로 입력해 주세요."),
+  description: resultText(600),
+  url: externalUrlSchema.nullable(),
+}).strict();
+export const contributionSchema = z.object({
+  requestId: z.string().uuid(), taskId: z.string().uuid().nullable(), work: resultText(200),
+}).strict();
+export interface OutputSummary { id: string; title: string; description: string; url: string | null }
+export interface ProjectOutput extends OutputSummary {
+  published: boolean; revision: number;
+  contributions: { name: string | null; self: boolean; work: string; taskId: string | null }[];
+}
+export interface PortfolioItem {
+  projectId: string; projectName: string; studioName: string | null; kind: "web" | "tool";
+  outputId: string; output: string; work: string;
+}
+export interface MyContribution extends PortfolioItem {
+  id: string; selected: boolean; revision: number; available: boolean;
+}
+export interface MyPortfolio {
+  userId: string; memberId: string; shareId: string | null; revision: number;
+  contributions: MyContribution[];
+}
+export interface PortfolioView { name: string | null; items: PortfolioItem[] }
 
 export const createNewsSchema = z.object({
   requestId: z.string().uuid(),
@@ -181,6 +211,7 @@ export interface MyProjects {
 export type ProjectPage = z.infer<typeof projectPageSchema>;
 export interface ProjectDetail extends ProjectSummary {
   userId: string;
+  outputs?: ProjectOutput[];
   work?: ProjectWork;
   participation: Participation;
   pendingRequests?: PendingJoinRequest[];
@@ -192,6 +223,7 @@ export interface ProjectDetail extends ProjectSummary {
 }
 export interface ProjectPublication {
   id: string;
+  outputs?: OutputSummary[];
   name: string;
   kind: ProjectKind;
   studioName: string | null;

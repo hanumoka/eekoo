@@ -10,6 +10,7 @@ import type { RunAction } from "@zm/ui/types";
 import { ParticipationControl } from "./Participation";
 import { FeedbackComposer } from "./ProjectFeedback";
 import { Subscribe } from "./ProjectNews";
+import { PublishedOutputs } from "./ProjectOutputs";
 
 interface Controls { busy: boolean; run: RunAction }
 const titles = { intro: "프로젝트 소개", recruit: "모집 글" };
@@ -145,6 +146,9 @@ export function Publication({ page, kind, access, fallback, busy, run, readerId,
   readerId: string | undefined; revision: number;
 }) {
   const other = page.section === "intro" ? "recruit" : "intro";
+  const requested = page.section === "intro" ? new URLSearchParams(location.search).get("output") : null;
+  const selected = page.outputs?.find(o => o.id === requested);
+  const hasResult = !!(page.game || page.externalUrl || page.outputs?.length);
   const [message, setMessage] = useState("");
   const parsed = projectApplicationSchema.safeParse({ message, revision: page.revision });
   return <article className="pr pr-public">
@@ -159,16 +163,18 @@ export function Publication({ page, kind, access, fallback, busy, run, readerId,
           aria-label={`${role.name} 모집 글 찾기`}>{role.name}</Link>)}
       </div>}
       <div className="pr-body">{page.content}</div>
+      {requested && !selected && <p role="status">요청한 결과물은 지금 볼 수 없습니다.</p>}
+      {page.section === "intro" && !!page.outputs?.length && <PublishedOutputs outputs={page.outputs} selected={selected?.id} />}
       {page.section === "intro" && page.externalUrl && <ExternalDestination address={page.externalUrl} web={page.kind === "web"} />}
       {page.game && <div className="pr-output">
         <IconDeviceGamepad2 aria-hidden="true" /><strong>{page.game.name}</strong>
         <Link className="button primary" to={paths.game(page.game.id)}>게임 보기</Link>
       </div>}
     </section>
-    {page.ended && (page.game || page.externalUrl) && <p>제작 팀이 활동을 마쳐 의견을 보낼 수 없습니다.</p>}
+    {page.ended && hasResult && <p>제작 팀이 활동을 마쳐 의견을 보낼 수 없습니다.</p>}
     {!page.ended && (!access ? fallback : <>
-      {page.section === "intro" && (page.game || page.externalUrl) &&
-        <FeedbackComposer key={page.revision + ":" + (page.game?.id ?? "")} page={page} busy={busy} run={run} />}
+      {page.section === "intro" && hasResult && <FeedbackComposer key={page.revision + ":" + (page.game?.id ?? "")}
+        page={page} outputId={selected?.id} busy={busy} run={run} />}
       <div className="pr-actions">
         {(access.canManage || access.participant) &&
           <Link className="button" to={paths.project(page.id)}>내 프로젝트에서 보기</Link>}

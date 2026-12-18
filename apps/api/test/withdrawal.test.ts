@@ -10,6 +10,7 @@ import { createZip } from '@zm/cli';
 import { GAME_BUNDLE_LIMITS,type AppSessionView,type UserView,type WithdrawalPreview } from '@zm/platform-contracts';
 import type { FeedbackInbox, MyStudios, StudioView } from '@zm/platform-contracts';
 import type { ManagedNews, MyActivity, NewsFeed, TaskDiscussion } from '@zm/platform-contracts';
+import type { MyPortfolio, PortfolioView, ProjectPublication } from '@zm/platform-contracts';
 import type { ApplicationDiscussion, ManagedRole, MyProjects, ProjectDetail, ProjectSearchItem, ProjectSummary } from '@zm/platform-contracts';
 import { Database } from '../src/db.js';
 import { workOnce } from '../src/worker.js';
@@ -657,6 +658,109 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.deepEqual((await read('?before=' + current.next)).items.map(n => n.id), [third.id]);
       assert.equal((await withdraw(reader)).result.status, 200);
       assert.equal((await db.pool.query('SELECT 1 FROM project_subscriptions WHERE user_id=$1', [me.id])).rowCount, 0);
+    });
+
+    await t.test('결과물 공개, 본인 기여 선택, 링크 공유를 구분하고 같은 주소에서도 현재 조건을 다시 확인한다', async () => {
+      const member = new Client(base);
+      const person = await member.login('bob');
+      const studio = await owner.ok<StudioView>('/me/studios', 'POST', { name: '일정 제작소', requestId: randomUUID() });
+      const team = await owner.ok<ProjectSummary>('/me/projects', 'POST', { owner: 'studio', studioId: studio.id,
+        kind: 'web', name: '달력 연구', requestId: randomUUID(), external: { allowed: true, mode: 'free' } });
+      const path = '/me/projects/' + team.id;
+      const result = { requestId: randomUUID(), title: '날짜 선택 화면', description: '별표로 겹치는 날 찾기', url: 'https://calendar.example.test/' };
+      const create = (input: typeof result) => owner.ok<{ id: string }>(path + '/outputs', 'POST', input);
+      const first = await create(result);
+      assert.deepEqual(await create(result), first);
+      assert.equal((await owner.call(path + '/outputs', 'POST', { ...result, url: 'file:///example' })).status, 400);
+      const second = await create({ ...result, requestId: randomUUID(), title: '반복 일정' });
+      const a = path + '/outputs/' + first.id, b = path + '/outputs/' + second.id;
+      const publish = { published: true, revision: 0 };
+      assert.equal((await owner.call(a, 'PUT', publish)).status, 409);
+      const intro = { ...publish, content: '모두 가능한 날짜를 찾아요.' };
+      await owner.ok(path + '/intro', 'PUT', intro);
+      const publicPage = () => guest.ok<ProjectPublication>('/projects/' + team.id + '/intro');
+      assert.deepEqual((await publicPage()).outputs, []);
+      const my = '/me/portfolio', mine = () => member.ok<MyPortfolio>(my);
+      const record = { requestId: randomUUID(), taskId: null, work: '날짜 선택 화면을 설계했습니다.' };
+      assert.equal((await member.call(a + '/contributions', 'POST', record)).status, 404);
+      assert.equal((await owner.call(a + '/contributions', 'POST', record)).status, 403);
+      await member.ok(path + '/join', 'POST', { via: 'intro' });
+      assert.equal((await member.call(a, 'PUT', publish)).status, 403);
+      const who = (await member.ok<ProjectDetail>(path)).work!.members.find(m => m.self)!.id;
+      const task = await member.ok<{ id: string }>(path + '/tasks', 'POST',
+        { title: '팀 내부 제목', description: '작업 메모', requestId: randomUUID(), assigneeId: who });
+      const data = { ...record, taskId: task.id };
+      assert.equal((await member.call(a + '/contributions', 'POST', data)).status, 409);
+      await member.ok(path + '/tasks/' + task.id, 'PUT', { state: 'done', revision: 0 });
+      assert.equal((await mine()).contributions.length, 0);
+      const saved = await member.ok<{ id: string }>(a + '/contributions', 'POST', data);
+      assert.deepEqual(await member.ok(a + '/contributions', 'POST', data), saved);
+      assert.equal((await member.call(a + '/contributions', 'POST', { ...data, work: '다른 일' })).status, 409);
+      assert.equal((await member.call(a + '/contributions', 'POST', { ...record, userId: person.id })).status, 400);
+      const hidden = await member.ok<{ id: string }>(b + '/contributions', 'POST',
+        { ...record, requestId: randomUUID(), work: '공개 전 기능 설계' });
+      const change = (id: string) => my + '/contributions/' + id;
+      const select = { selected: true, revision: 0 };
+      assert.equal((await member.call(change(saved.id), 'PUT', select)).status, 409);
+      await owner.ok(a, 'PUT', publish);
+      assert.deepEqual((await publicPage()).outputs, [{ id: first.id, title: result.title, description: result.description, url: result.url }]);
+      const feedback = { gameId: null, outputId: first.id, message: '제작자만 읽을 의견', requestId: randomUUID(), revision: 1 };
+      await alice.ok(path + '/feedback', 'POST', feedback);
+      assert.equal((await owner.ok<FeedbackInbox>(path + '/feedback')).items[0]?.result, result.title);
+      assert.equal((await alice.call(path + '/feedback', 'POST', { ...feedback, outputId: second.id })).status, 409);
+      assert.equal((await member.call(change(hidden.id), 'PUT', select)).status, 409);
+      assert.equal((await owner.call(change(saved.id), 'PUT', select)).status, 404);
+      const profile = '/members/' + (await mine()).memberId;
+      assert.equal((await guest.call(profile)).status, 401);
+      assert.deepEqual((await alice.ok<PortfolioView>(profile)).items, []);
+      await member.ok(change(saved.id), 'PUT', select);
+      assert.equal((await mine()).shareId, null);
+      assert.equal((await guest.call('/portfolios/' + (await mine()).memberId)).status, 404);
+      const sharing = (enabled: boolean, revision: number) => member.ok<{ shareId: string | null }>(my + '/sharing', 'PUT', { enabled, revision });
+      const link = '/portfolios/' + (await sharing(true, 0)).shareId;
+      const visitor = () => guest.ok<PortfolioView>(link);
+      const view = await visitor();
+      assert.deepEqual(view, await alice.ok<PortfolioView>(profile));
+      assert.deepEqual(view.items, [{ projectId: team.id, projectName: team.name, kind: 'web', studioName: studio.name,
+        outputId: first.id, output: result.title, work: record.work }]);
+      assert.doesNotMatch(JSON.stringify(view), /userId|taskId|팀 내부|작업 메모|공개 전|반복 일정/);
+      await owner.ok(a, 'PUT', { published: false, revision: 1 });
+      assert.equal((await alice.call(path + '/feedback', 'POST', { ...feedback, requestId: randomUUID() })).status, 409);
+      assert.deepEqual((await visitor()).items, []);
+      assert.deepEqual((await alice.ok<PortfolioView>(profile)).items, []);
+      assert.equal((await mine()).contributions.length, 2);
+      await member.ok(change(saved.id), 'PUT', { selected: false, revision: 1 });
+      await owner.ok(a, 'PUT', { published: true, revision: 2 });
+      assert.deepEqual((await visitor()).items, []);
+      assert.equal((await member.call(change(saved.id), 'PUT', select)).status, 409);
+      await member.ok(change(saved.id), 'PUT', { selected: true, revision: 2 });
+      await owner.ok(path + '/intro', 'PUT', { ...intro, published: false, revision: 1 });
+      assert.deepEqual((await visitor()).items, []);
+      await owner.ok(path + '/intro', 'PUT', { ...intro, revision: 2 });
+      assert.deepEqual(await visitor(), view);
+      await sharing(false, 1);
+      assert.equal((await guest.call(link)).status, 404);
+      assert.equal((await member.call(my + '/sharing', 'PUT', { enabled: true, revision: 0 })).status, 409);
+      const next = '/portfolios/' + (await sharing(true, 2)).shareId;
+      assert.notEqual(next, link);
+      assert.equal((await guest.call(link)).status, 404);
+      const tool = await member.ok<ProjectSummary>('/me/projects', 'POST',
+        { owner: 'personal', name: '미리 보기', kind: 'tool', requestId: randomUUID() });
+      const solo = '/me/projects/' + tool.id;
+      await member.ok(solo + '/intro', 'PUT', intro);
+      const item = await member.ok<{ id: string }>(solo + '/outputs', 'POST', { ...result, title: '이름 변경', url: null });
+      const output = solo + '/outputs/' + item.id;
+      assert.equal((await member.call(output + '/contributions', 'POST', { ...data, requestId: randomUUID() })).status, 409);
+      const credit = await member.ok<{ id: string }>(output + '/contributions', 'POST',
+        { ...record, requestId: randomUUID(), work: '파일 이름 미리 보기' });
+      await member.ok(output, 'PUT', publish);
+      await member.ok(change(credit.id), 'PUT', select);
+      assert.equal((await guest.ok<PortfolioView>(next)).items.length, 2);
+      const preview = await member.ok<WithdrawalPreview>('/me/withdrawal');
+      assert.equal((await withdraw(member, { ...preview })).result.status, 200);
+      assert.equal((await guest.call(next)).status, 404);
+      assert.equal((await alice.call(profile)).status, 404);
+      assert.equal((await db.pool.query('SELECT 1 FROM project_contributions WHERE user_id=$1', [person.id])).rowCount, 0);
     });
 
     await t.test('공개 게임의 연결된 소개에서만 게임에 의견을 보내고 연결이 끊기면 예전 화면에서도 보낼 수 없다', async () => {

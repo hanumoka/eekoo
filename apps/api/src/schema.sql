@@ -304,6 +304,38 @@ CREATE TABLE IF NOT EXISTS project_tasks (
 );
 CREATE INDEX IF NOT EXISTS tasks_by_project ON project_tasks(project_id,updated_at DESC);
 CREATE INDEX IF NOT EXISTS tasks_by_assignee ON project_tasks(assignee_id);
+
+-- The member profile address is independent of the revocable anonymous link.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS portfolio_id uuid NOT NULL DEFAULT gen_random_uuid();
+ALTER TABLE users ADD COLUMN IF NOT EXISTS portfolio_share_id uuid;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS portfolio_revision integer NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX IF NOT EXISTS member_portfolio ON users(portfolio_id);
+CREATE UNIQUE INDEX IF NOT EXISTS shared_portfolio ON users(portfolio_share_id) WHERE portfolio_share_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS project_outputs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES projects(id),
+  request_id uuid NOT NULL,
+  title text NOT NULL CHECK(char_length(title) BETWEEN 1 AND 80),
+  description text NOT NULL CHECK(char_length(description) BETWEEN 1 AND 600),
+  url text,
+  published boolean NOT NULL DEFAULT false,
+  revision integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(project_id,request_id)
+);
+CREATE TABLE IF NOT EXISTS project_contributions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  output_id uuid NOT NULL REFERENCES project_outputs(id) ON DELETE CASCADE,
+  user_id uuid REFERENCES users(id),
+  task_id uuid REFERENCES project_tasks(id) ON DELETE SET NULL,
+  request_id uuid NOT NULL,
+  work text NOT NULL CHECK(char_length(work) BETWEEN 1 AND 200),
+  selected boolean NOT NULL DEFAULT false,
+  revision integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(user_id,request_id)
+);
+CREATE INDEX IF NOT EXISTS contributions_by_output ON project_contributions(output_id);
 -- ON DELETE SET NULL is an assignment change too. Reject forms opened before departure.
 CREATE OR REPLACE FUNCTION vacate_project_task() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -387,6 +419,7 @@ CREATE TABLE IF NOT EXISTS project_feedback (
   UNIQUE(user_id,request_id)
 );
 CREATE INDEX IF NOT EXISTS feedback_by_project ON project_feedback(project_id,position DESC);
+ALTER TABLE project_feedback ADD COLUMN IF NOT EXISTS output_id uuid;
 CREATE TABLE IF NOT EXISTS project_subscriptions (
   user_id uuid NOT NULL REFERENCES users(id),
   project_id uuid NOT NULL REFERENCES projects(id),

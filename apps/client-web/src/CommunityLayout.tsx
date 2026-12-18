@@ -24,8 +24,9 @@ export function CommunityLayout({
   const projects = route.name === "projects" || route.name === "new-project" || route.name === "project" || route.name === "application";
   const activity = route.name === "activity" || route.name === "task";
   const news = route.name === "news";
+  const portfolio = route.name === "my-portfolio" || route.name === "portfolio" || route.name === "member";
   return (
-    <div className={projects || activity || news || route.name === "publication" ? "community is-profile is-projects"
+    <div className={projects || activity || news || portfolio || route.name === "publication" ? "community is-profile is-projects"
       : browsing ? "community is-profile is-browsing" : route.name === "profile" ? "community is-profile" : "community"}>
       <a className="skip-link" href="#community-main">본문으로 건너뛰기</a>
       <header className="community-header">
@@ -43,7 +44,7 @@ export function CommunityLayout({
               <Link to={paths.projects()} ariaCurrent={projects}>내 프로젝트</Link>
               <Link to={paths.myGames()} ariaCurrent={route.name === "my-games"}>내 게임</Link>
               {user.operator && <a href={paths.admin()}>운영</a>}
-              <Link to={paths.profile()} ariaCurrent={route.name === "profile"}>내 프로필</Link>
+              <Link to={paths.profile()} ariaCurrent={route.name === "profile" || route.name === "my-portfolio"}>내 프로필</Link>
               <Link to={paths.account()} ariaCurrent={route.name === "account"}>내 계정</Link>
               <button type="button" className="small" disabled={busy} onClick={onLogout}>로그아웃</button>
             </>

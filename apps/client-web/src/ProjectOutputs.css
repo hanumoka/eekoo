@@ -1,0 +1,34 @@
+.po-list, .po-public { margin-block: 24px; overflow-wrap: anywhere; word-break: keep-all; }
+.po-list :is(button, a), .po-url {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px;
+}
+.po-list svg { vertical-align: middle; }
+.po-list > p { padding-top: 12px; }
+.po-list form { display: grid; gap: 16px; margin-top: 16px; }
+.po-list form button { justify-self: end; }
+.po-list :is(input[type=text], textarea, select) {
+  display: block; color: var(--z-text); background: var(--z-base); margin-top: 6px; width: 100%; min-width: 0;
+  font-size: 16px; font-weight: 460; border: 1px solid var(--z-dim); padding: 10px 12px; border-radius: var(--z-radius);
+}
+.po-list input::placeholder { color: var(--z-dim); }
+.po-item, .po-public { border-top: 1px solid var(--z-edge); padding-top: 18px; margin-top: 18px; }
+.po-list .po-on { color: var(--z-good); }
+.po-public > div { padding-block: 14px; }
+.po-public > div + div { border-top: 1px solid var(--z-edge); }
+.po-public .po-selected { padding: 0 0 0 16px; margin-block: 16px; border-left: 2px solid var(--z-accent); }
+.po-public .po-selected small { color: var(--z-accent); }
+.po-public h3, .po-item h3 { font-size: 18px; margin: 6px 0; }
+.po-item .pr-body, .po-public .pr-body { margin: 4px 0; font-size: 15px; }
+.po-public .pr-body { color: var(--z-text); }
+.po-people { border-left: 2px solid var(--z-edge); padding-left: 18px; margin: 14px 0 20px; }
+.po-people small { display: inline-flex; align-items: center; gap: 8px; }
+.po-credit { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-top: 10px; }
+.po-credit span { flex: 1 1 180px; white-space: pre-wrap; }
+.po-people .pr-actions:not(:empty) { margin-top: 10px; }
+.po-list :focus-visible, .po-public :focus-visible { outline: 2px solid var(--z-accent); outline-offset: 3px; }
+@media (max-width: 480px) {
+  .po-list > .pr-title button { padding-inline: 10px; font-size: 14px; }
+  .po-people { padding-left: 12px; }
+  .po-credit { display: grid; }
+  .po-credit a { justify-self: start; }
+}

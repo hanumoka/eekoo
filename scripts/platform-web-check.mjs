@@ -46,6 +46,7 @@ const tests = {
   feedback: 'project-feedback.mjs',
   tasks: 'project-tasks.mjs',
   news: 'project-news.mjs',
+  credits: 'project-credits.mjs',
   'external-links': 'external-links.mjs',
   roles: 'recruitment-roles.mjs',
   coop: 'keys-and-door.mjs',

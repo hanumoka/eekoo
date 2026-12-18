@@ -38,6 +38,7 @@ import {
   createStudio, myStudios, renameStudio, studioEffects, withdrawalStudios, withdrawFromStudios,
 } from "./studios.js";
 import { personalProjectCount, projectRequest, publicProjectPage, searchProjects, withdrawFromProjects } from "./projects.js";
+import { myPortfolio, portfolioView } from "./project-outputs.js";
 import { activeRoles, allRoles, manageRole } from "./recruitment-roles.js";
 import {
   checkImage,
@@ -892,6 +893,8 @@ export class Platform {
       return app;
     }
     if (method === "GET" && path === "/recruitment-roles") return activeRoles(db);
+    if (method === "GET" && segments[0] === "portfolios" && segments.length === 2)
+      return portfolioView(db, at(1), true);
     if (method === "GET" && path === "/projects")
       return searchProjects(db, z.enum(projectSections).parse(req.query.section ?? "intro"), String(req.query.q ?? ""),
         z.string().uuid().optional().parse(req.query.roleId));
@@ -981,6 +984,10 @@ export class Platform {
         z.object({ intent: z.literal("reauth") }).safeParse(body).success);
     const a = await actor(db, req, restrictedAllowed);
     if (method === "GET" && path === "/me") return userView(db, a);
+    if (method === "GET" && segments[0] === "members" && segments.length === 2)
+      return portfolioView(db, at(1), false);
+    if (segments[0] === "me" && segments[1] === "portfolio")
+      return myPortfolio(db, a.id, method, segments.slice(2), body);
     if (method === "PUT" && path === "/me/profile") {
       const { profileName } = z.object({ profileName: profileNameSchema }).strict().parse(body);
       await db.query("UPDATE users SET profile_name=$1 WHERE id=$2", [profileName, a.id]);

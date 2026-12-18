@@ -21,7 +21,9 @@ export function MemberProfile({ user, ready, busy, run, revision }: {
   const parsed = profileNameSchema.safeParse(name);
   const error = draft !== null && !parsed.success ? parsed.error.issues[0]?.message : null;
   return <div className="member-profile">
-    <h1>내 프로필</h1>
+    <div className="pf-heading"><h1>내 프로필</h1>
+      {active && <Link className="button" to={paths.myPortfolio()}>기여와 포트폴리오 관리</Link>}
+    </div>
     <div className="profile-columns">
       <section className="profile-identity" aria-label="회원 정보">
         <div className="profile-avatar" aria-hidden="true">

@@ -15,6 +15,7 @@ import { myJoinRequests, participation, pendingRequests, requestParticipation, r
 import { feedbackInbox, sendFeedback } from "./project-feedback.js";
 import { projectWork, taskRequest, taskList } from "./project-tasks.js";
 import { manageNews, readNews, subscription } from "./project-news.js";
+import { outputRequest, projectOutputs, publishedOutputs, supportsOutputs } from "./project-outputs.js";
 
 // Called inside the platform transaction. Only a published page can grant an outsider
 // access to a join action. No page text, applicant or account details in this query.
@@ -90,6 +91,8 @@ export async function createProject(db: PoolClient, userId: string, body: unknow
 async function detail(db: PoolClient, userId: string, id: string): Promise<ProjectDetail> {
   const project = await current(db, userId, id);
   const own = { userId, ...project, participation: project.studio ? await participation(db, id, userId) : null,
+    outputs: supportsOutputs(project) && (project.canManage || project.participant)
+      ? await projectOutputs(db, project, userId) : undefined,
     work: project.participant ? await projectWork(db, id, userId) : undefined };
   if (!project.canManage) return own;
   const pages = await db.query<ProjectPage & { section: ProjectSection }>(dbPages, [id]);
@@ -162,6 +165,7 @@ export async function publicProjectPage(db: PoolClient, id: string, section: Pro
         AND other.section<>page.section AND other.published)) AS linked
     ${publicSource} AND p.id=$1 AND page.section=$2`, [id, section]);
   ensure(page, 404, "PAGE_NOT_PUBLIC", "지금 볼 수 없는 글입니다.");
+  if (section === "intro" && supportsOutputs(page)) page.outputs = await publishedOutputs(db, id);
   return page;
 }
 
@@ -243,6 +247,8 @@ export async function projectRequest(db: PoolClient, userId: string, method: str
     if (method === "POST") return createProject(db, userId, body);
   } else {
     const id = idSchema.parse(route[0]);
+    if (route[1] === "outputs")
+      return outputRequest(db, userId, await current(db, userId, id), method, route.slice(2), body);
     if (route[1] === "subscription" && route.length === 2 && (method === "GET" || method === "PUT")) {
       const value = method === "PUT" ? z.object({ subscribed: z.boolean() }).strict().parse(body).subscribed : undefined;
       if (value !== false) await publicProjectPage(db, id, "intro");
@@ -302,6 +308,9 @@ export async function withdrawFromProjects(db: PoolClient, userId: string, expec
   await db.query("DELETE FROM project_join_requests WHERE user_id=$1", [userId]);
   await db.query("DELETE FROM project_subscriptions WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_news WHERE project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
+  await db.query("UPDATE users SET portfolio_share_id=NULL WHERE id=$1", [userId]);
+  await db.query("DELETE FROM project_outputs WHERE project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
+  await db.query("UPDATE project_contributions SET user_id=NULL,selected=false WHERE user_id=$1", [userId]);
   await db.query("DELETE FROM project_feedback WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("UPDATE project_pages SET published=false WHERE project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
 }

@@ -6,7 +6,7 @@
 
 2026-11-05 추가: 개인 데이터의 SDK·HTTP 요청/응답·오류는 [개인 저장 계약](personal-storage.md#sdk와-http)을 따른다.
 
-웹·SDK·BE 구현 담당자가 보는 로컬 시험 계약이다. 프로젝트 소유자가 관리한다. 2026-12-19에 프로젝트 검색과 게임 연결, 구독 소식을 검토했다. 기본 계약은 ADR-0042에 있다.
+웹·SDK·BE 구현 담당자가 보는 로컬 시험 계약이다. 프로젝트 소유자가 관리한다. 2026-12-19에 프로젝트 검색과 게임 연결, 구독 소식, 결과물과 기여 표시를 검토했다. 기본 계약은 ADR-0042에 있다.
 
 API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/403/404/409/413/429. 웹 same-origin 프록시를 통해 HttpOnly 쿠키를 사용하고 인증된 변경 요청은 `X-CSRF-Token`을 보낸다. GET `/me` 응답의 csrf를 사용한다. 이메일 인증의 모든 POST는 설정한 웹 Origin도 요구한다. 비밀번호·증명 규칙은 [ADR-0045](../02-decisions/0045-email-password-and-desktop-preferences.md)를 따른다. 직접 API 요청도 같은 권한 검사를 받는다. 배열 조회는 배열 자체를 반환한다.
 
@@ -24,6 +24,13 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | POST /me/projects | `{owner, name, kind, requestId}` → `ProjectSummary`. 이름은 공백을 다듬어 1~60자, 종류는 `game`, `web`, `tool`, `other` 중 하나다. `personal`이면 로그인한 회원이 운영하고 참여한다. `studio`이면 현재 관리자만 `studioId`를 지정해 만든다. 같은 회원·UUID·내용으로 재시도하면 같은 프로젝트를 돌려준다. |
 | 스튜디오 개설 옵션 | `memberMode` 기본값은 `free`다. `automatic`은 현재 구성원과 새로 가입하는 구성원을 참여자로 등록한다. `external`은 기본 `{allowed:false}`, 허용 시 `{allowed:true,mode}`다. 내외부 모두 `free`, `approval`, `invite`가 가능하고 승인·초대 절차는 아직 지원하지 않는다. |
 | GET /me/projects/activity | [내 활동](platform-trial.md#동료에게-작업을-맡기고-내-활동에서-이어가기)에서 본인의 참여 프로젝트, 담당 작업, 보낸 지원을 조회한다. 담당 작업은 최근에 바뀐 순으로 반환한다. 참여가 끝나면 그 프로젝트의 작업은 제외한다. |
+| POST /me/projects/:id/outputs | 웹 서비스와 개발 도구의 참여자나 관리자가 `{requestId,title,description,url}`로 결과물을 저장한다. 이름 80자, 설명 600자, 링크는 HTTPS 또는 `null`이다. 프로젝트 상세에서 참여자와 관리자만 `outputs`와 내부 기여 기록을 읽는다. |
+| PUT /me/projects/:id/outputs/:outputId | 개인 운영자나 스튜디오 관리자가 `{published,revision}`으로 공개 여부를 정한다. 공개하려면 소개도 공개 중이어야 한다. 공개 소개에는 해당 결과물의 번호·이름·설명·링크만 담는다. |
+| POST /me/projects/:id/outputs/:outputId/contributions | 현재 참여자가 `{requestId,work,taskId}`로 자신이 한 일을 200자까지 남긴다. `taskId`는 같은 프로젝트에서 본인이 맡아 완료한 작업의 번호 또는 `null`이다. 서버가 기여자를 정한다. |
+| GET /me/portfolio | [내 포트폴리오 관리](platform-trial.md#공개한-결과와-내가-한-일을-포트폴리오에-연결하기)에서 회원 프로필 주소에 쓰는 번호, 공유 번호와 수정 번호, 자신의 기여별 선택과 현재 표시 가능 여부를 확인한다. |
+| PUT /me/portfolio/contributions/:id | 본인이 `{selected,revision}`으로 선택한다. 소개와 해당 결과물 모두 공개한 경우에만 켜고, 숨길 때는 공개 상태를 요구하지 않는다. 기여 설명을 표시해도 작업 번호나 메모는 보이지 않는다. |
+| PUT /me/portfolio/sharing | `{enabled,revision}`으로 외부 공유를 바꾼다. 해제하면 기존 주소를 폐기한다. 오래된 수정 번호로 공유나 기여를 바꾸면 409로 응답한다. |
+| GET /members/:memberId, GET /portfolios/:shareId | 첫 주소는 로그인한 회원만, 두 번째 주소는 공유 중일 때만 로그인 없이 연다. 활동명, 선택한 기여와 해당 프로젝트·공개 결과물을 반환한다. 매번 계정과 공개 상태를 확인한다. |
 | GET, PUT /me/projects/:id/subscription | 로그인한 회원의 선택을 조회하거나 `{subscribed}`로 바꾼다. 공개 소개가 있으면 결과물이 없어도 구독할 수 있다. 비공개로 바뀐 뒤에도 해제할 수 있다. 같은 값을 여러 번 보내도 선택은 하나만 남는다. |
 | GET /me/projects/news | [구독 소식](platform-trial.md#프로젝트를-구독하고-공개-소식-모아-보기)에 표시할 프로젝트와 현재 공개 글을 반환한다. 등록이 늦은 글부터 20개씩 보낸다. 다음 목록은 `?before=<next 값>`으로 읽는다. |
 | GET /me/projects/news/:newsId | 본인의 구독, 소개와 글의 공개 여부, 연결된 게임의 공개 조건, 운영자가 중지한 당시의 프로젝트를 목록과 똑같이 확인한다. 볼 수 없으면 제목이나 중지 사유 없이 404로 응답한다. |
@@ -49,8 +56,8 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | [승인제 참여 상태](platform-trial.md#승인제로-프로젝트에-합류하기) | 프로젝트 상세와 공개 글의 `access`는 본인, 지원 대화는 해당 지원자의 상태를 `participation`에 담는다. 신청 가능, 대기, 거절, 참여 중은 각각 `available`, `pending`, `declined`, `joined`이며 해당하지 않으면 `null`이다. 대기 중이면 신청 번호를 함께 준다. 현재 스튜디오 관리자에게만 프로젝트 상세에서 `pendingRequests` 목록을 준다. |
 | POST /me/projects/:id/join-requests | 구성원은 `{}`, 공개 글에서는 `{via}`, 본인의 지원 대화에서는 `{applicationId}`로 신청한다. 현재 소속에 해당하는 규칙이 승인제일 때만 `{id,state:"pending"}`을 반환한다. 이미 대기 중이면 409다. |
 | POST /me/projects/:id/join-requests/:requestId/:action | 본인은 `cancel`, 현재 스튜디오 관리자는 `approve` 또는 `decline`에 `{}`를 보낸다. 승인 시 신청자 계정과 참여 조건을 다시 확인한 뒤 한 트랜잭션에서 해당 프로젝트에만 참여자로 등록하고 신청을 마친다. 처리한 번호를 다시 쓰거나 다른 프로젝트에 쓰면 404다. 소속이나 참여 방식이 바뀌면 해당 조건으로 대기하던 신청을 종료한다. |
-| POST /me/projects/:id/feedback | [제작자에게만 의견 보내기](platform-trial.md#제작자에게만-의견-보내기). 로그인한 회원이 `{requestId,revision,gameId,message}`를 보내면 `{sent:true}`를 받는다. `revision`은 공개 소개의 수정 번호다. 연결된 게임이면 게임 ID를, 외부 링크이면 `null`을 쓴다. 소개 비공개는 404, 수정 번호 변경·결과물 비공개·팀 활동 종료는 409다. 본문은 1~500자다. 같은 회원의 같은 요청 번호와 내용은 한 번만 저장한다. 다른 내용으로 같은 번호를 쓰면 409다. |
-| GET /me/projects/:id/feedback | 현재 개인 운영자나 스튜디오 관리자만 최신 20건을 받는다. `userId`는 조회한 계정이다. `items`에는 의견 번호, 게임 이름이나 외부 호스트명, 본문과 접수 시각만 담는다. `next`가 있으면 `?before=`에 넣어 이전 의견을 읽는다. 프로젝트 상세의 `feedbackCount`도 같은 권한으로 제한한다. 시험판에서 탈퇴하면 본인이 보낸 의견과 본인 개인 프로젝트의 수신 의견을 지운다. |
+| POST /me/projects/:id/feedback | [제작자에게만 의견 보내기](platform-trial.md#제작자에게만-의견-보내기). 로그인한 회원이 `{requestId,revision,gameId,outputId?,message}`를 보내면 `{sent:true}`를 받는다. `revision`은 공개 소개의 수정 번호다. 연결된 게임이면 게임 ID를, 소개의 외부 링크이면 `null`을 쓴다. 결과물을 고르면 `gameId`는 `null`이고 `outputId`에 그 번호를 넣는다. 소개 비공개는 404, 수정 번호 변경·결과물 비공개·팀 활동 종료는 409다. 본문은 1~500자다. 같은 회원의 같은 요청 번호와 내용은 한 번만 저장한다. 다른 내용으로 같은 번호를 쓰면 409다. |
+| GET /me/projects/:id/feedback | 현재 개인 운영자나 스튜디오 관리자만 최신 20건을 받는다. `userId`는 조회한 계정이다. `items`에는 의견 번호, 대상 이름이나 외부 호스트명, 본문과 접수 시각만 담는다. `next`가 있으면 `?before=`에 넣어 이전 의견을 읽는다. 프로젝트 상세의 `feedbackCount`도 같은 권한으로 제한한다. 시험판에서 탈퇴하면 본인이 보낸 의견과 본인 개인 프로젝트의 수신 의견을 지운다. |
 | POST /me/projects/:id/applications | `{message,revision}` → `{applied:true}`. 현재 공개한 모집 글에 1~500자로 지원한다. 이 시험판에서는 프로젝트마다 회원당 한 번만 지원하며 참여 명단은 바뀌지 않는다. |
 | GET /me/projects/:id/applications/:applicationId | [지원 대화](platform-trial.md#지원-내용을-두고-답장하기)의 지원자, 개인 운영자 또는 현재 스튜디오 관리자만 조회한다. 다른 지원자나 일반 참여자, 프로젝트와 일치하지 않는 지원 번호, 활동이 끝난 스튜디오는 404 `APPLICATION_NOT_FOUND`다. 최근 답장 30개를 보낸 순서로 반환한다. `?before=31`은 31번 직전까지 최대 30개다. |
 | POST /me/projects/:id/applications/:applicationId/replies | `{message, requestId}` → `{position}`. 조회 권한을 다시 확인한다. 서버가 지원자(`applicant`)와 모집자(`manager`)를 구분한다. 공백을 다듬은 1~500자와 요청 UUID를 받는다. 같은 지원에 같은 역할과 UUID로 같은 내용을 다시 보내면 원래 순번을 반환한다. 같은 UUID로 내용이나 역할을 바꾸면 409다. 공개 여부와 참여 명단은 바뀌지 않는다. |

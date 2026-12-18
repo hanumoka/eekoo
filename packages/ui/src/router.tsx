@@ -25,6 +25,8 @@ export type Route =
   | { name: "login"; next: string }
   | { name: "account" }
   | { name: "profile" }
+  | { name: "my-portfolio" }
+  | { name: "member" | "portfolio"; id: string }
   | { name: "operator" }
   | { name: "desktop" }
   | { name: "not-found" };
@@ -49,6 +51,11 @@ export function parseRoute(pathname: string, search = ""): Route {
     return { name: "login", next: safeNext(new URLSearchParams(search).get("next")) };
   if (parts[0] === "account" && parts.length === 1) return { name: "account" };
   if (parts[0] === "my" && id === "activity" && parts.length === 2) return { name: "activity" };
+  if (parts[0] === "my" && id === "portfolio" && parts.length === 2) return { name: "my-portfolio" };
+  if (parts.length === 2 && segmentPattern.test(id)) {
+    if (parts[0] === "members") return { name: "member", id };
+    if (parts[0] === "portfolio") return { name: "portfolio", id };
+  }
   if (parts[0] === "my" && id === "news") {
     if (parts.length === 2) return { name: "news" };
     if (parts.length === 3 && parts[2] && segmentPattern.test(parts[2])) return { name: "news", id: parts[2] };
@@ -101,6 +108,11 @@ export const paths = {
   login: (next: string): string => `/login?${new URLSearchParams({ next: safeNext(next) })}`,
   account: (): string => "/account",
   profile: (): string => "/profile",
+  myPortfolio: (): string => "/my/portfolio",
+  member: (id: string): string => "/members/" + encodeURIComponent(id),
+  portfolio: (id: string): string => "/portfolio/" + encodeURIComponent(id),
+  output: (project: string, output: string): string =>
+    "/projects/" + encodeURIComponent(project) + "/intro?output=" + encodeURIComponent(output),
   admin: (): string => "/admin/",
   adminRoles: (): string => "/admin/?section=roles",
   operator: (): string => "/operator",

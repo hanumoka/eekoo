@@ -23,6 +23,11 @@ test("커뮤니티 화면 경로: 첫 화면은 게임 목록, 바탕화면은 /
   assert.deepEqual(parseRoute("/account"), { name: "account" });
   assert.deepEqual(parseRoute(paths.projects()), { name: "projects" });
   assert.deepEqual(parseRoute(paths.activity()), { name: "activity" });
+  assert.deepEqual(parseRoute(paths.myPortfolio()), { name: "my-portfolio" });
+  assert.deepEqual(parseRoute(paths.member(id)), { name: "member", id });
+  assert.deepEqual(parseRoute(paths.portfolio(id)), { name: "portfolio", id });
+  assert.equal(parseRoute("/portfolio").name, "not-found");
+  assert.equal(parseRoute("/members/first/more").name, "not-found");
   assert.deepEqual(parseRoute(paths.news()), { name: "news" });
   assert.deepEqual(parseRoute(paths.news("first")), { name: "news", id: "first" });
   assert.notEqual(parseRoute("/my/news/first/more").name, "news");
