@@ -387,6 +387,25 @@ CREATE TABLE IF NOT EXISTS project_feedback (
   UNIQUE(user_id,request_id)
 );
 CREATE INDEX IF NOT EXISTS feedback_by_project ON project_feedback(project_id,position DESC);
+CREATE TABLE IF NOT EXISTS project_subscriptions (
+  user_id uuid NOT NULL REFERENCES users(id),
+  project_id uuid NOT NULL REFERENCES projects(id),
+  PRIMARY KEY(user_id,project_id)
+);
+CREATE INDEX IF NOT EXISTS subscribers_by_project ON project_subscriptions(project_id);
+CREATE TABLE IF NOT EXISTS project_news (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  position bigint GENERATED ALWAYS AS IDENTITY UNIQUE,
+  project_id uuid NOT NULL REFERENCES projects(id),
+  request_id uuid NOT NULL,
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 80),
+  content text NOT NULL CHECK (char_length(content) BETWEEN 1 AND 2000),
+  published boolean NOT NULL DEFAULT true,
+  revision integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(project_id,request_id)
+);
+CREATE INDEX IF NOT EXISTS news_by_project ON project_news(project_id,position DESC);
 CREATE TABLE IF NOT EXISTS project_applications (
   project_id uuid NOT NULL REFERENCES projects(id),
   user_id uuid NOT NULL REFERENCES users(id),
@@ -426,6 +445,15 @@ FOR EACH ROW EXECUTE FUNCTION join_automatic_projects();
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS game_id uuid REFERENCES apps(id) ON DELETE SET NULL;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS game_revision integer NOT NULL DEFAULT 0;
 CREATE UNIQUE INDEX IF NOT EXISTS projects_game ON projects(game_id) WHERE game_id IS NOT NULL;
+-- Preserve the project affected at the moment of a stop, even if its owner edits the link.
+CREATE TABLE IF NOT EXISTS project_news_stops (
+  game_id uuid PRIMARY KEY REFERENCES apps(id) ON DELETE CASCADE,
+  project_id uuid NOT NULL REFERENCES projects(id)
+);
+CREATE INDEX IF NOT EXISTS stopped_news_by_project ON project_news_stops(project_id);
+INSERT INTO project_news_stops(game_id,project_id)
+  SELECT a.id,p.id FROM projects p JOIN apps a ON a.id=p.game_id WHERE a.availability='stopped'
+  ON CONFLICT DO NOTHING;
 
 -- Stable IDs keep a recruitment post linked across role renames and temporary pauses.
 CREATE TABLE IF NOT EXISTS recruitment_roles (

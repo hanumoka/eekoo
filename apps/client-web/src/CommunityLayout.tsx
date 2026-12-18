@@ -23,14 +23,16 @@ export function CommunityLayout({
   const browsing = route.name === "list" || route.name === "game" || route.name === "publication";
   const projects = route.name === "projects" || route.name === "new-project" || route.name === "project" || route.name === "application";
   const activity = route.name === "activity" || route.name === "task";
+  const news = route.name === "news";
   return (
-    <div className={projects || activity || route.name === "publication" ? "community is-profile is-projects"
+    <div className={projects || activity || news || route.name === "publication" ? "community is-profile is-projects"
       : browsing ? "community is-profile is-browsing" : route.name === "profile" ? "community is-profile" : "community"}>
       <a className="skip-link" href="#community-main">본문으로 건너뛰기</a>
       <header className="community-header">
         <Link to={paths.list()} className="community-logo"><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />Eekoo</Link>
         <nav aria-label="영역">
           <Link to={paths.list()} ariaCurrent={browsing}>탐색</Link>
+          {user && <Link to={paths.news()} ariaCurrent={news}>구독 소식</Link>}
         </nav>
         <div className="community-account">
           <Link to={paths.preview()}><span className="preview-prefix">새 화면 </span>미리보기</Link>

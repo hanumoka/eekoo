@@ -253,7 +253,7 @@ export function App(): React.JSX.Element {
       switch (route.name) {
         case "list": return <GameList revision={revision} />;
         case "game": return <GamePage key={route.id} id={route.id} user={user} revision={revision} onCopied={setMessage} />;
-        case "activity": case "task": case "projects": case "new-project": case "project": case "application": case "publication":
+        case "news": case "activity": case "task": case "projects": case "new-project": case "project": case "application": case "publication":
           return <Projects key={`${user?.id}:${currentPath()}`} route={route} {...common} ready={ready} />;
         case "my-games": return <MyGames {...common} />;
         case "new-game": return <GameUpload key="new" user={user} busy={busy} run={run} />;

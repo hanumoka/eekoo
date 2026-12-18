@@ -14,6 +14,7 @@ import { applicationDiscussion, receivedApplications, replyToApplication, sentAp
 import { myJoinRequests, participation, pendingRequests, requestParticipation, resolveParticipation } from "./project-approval.js";
 import { feedbackInbox, sendFeedback } from "./project-feedback.js";
 import { projectWork, taskRequest, taskList } from "./project-tasks.js";
+import { manageNews, readNews, subscription } from "./project-news.js";
 
 // Called inside the platform transaction. Only a published page can grant an outsider
 // access to a join action. No page text, applicant or account details in this query.
@@ -230,6 +231,8 @@ async function apply(db: PoolClient, userId: string, id: string, body: unknown) 
 }
 
 export async function projectRequest(db: PoolClient, userId: string, method: string, route: string[], body: unknown, before?: unknown) {
+  if (method === "GET" && route[0] === "news" && route.length <= 2)
+    return readNews(db, userId, before, idSchema.optional().parse(route[1]));
   if (method === "GET" && route.length === 1 && route[0] === "activity") {
     const projects = (await visibleProjects(db, userId)).filter(p => p.participant);
     return { userId, projects, tasks: await taskList(db, projects.map(p => p.id), userId),
@@ -240,6 +243,16 @@ export async function projectRequest(db: PoolClient, userId: string, method: str
     if (method === "POST") return createProject(db, userId, body);
   } else {
     const id = idSchema.parse(route[0]);
+    if (route[1] === "subscription" && route.length === 2 && (method === "GET" || method === "PUT")) {
+      const value = method === "PUT" ? z.object({ subscribed: z.boolean() }).strict().parse(body).subscribed : undefined;
+      if (value !== false) await publicProjectPage(db, id, "intro");
+      return subscription(db, userId, id, value);
+    }
+    if (route[1] === "news" && route.length <= 3) {
+      const project = await current(db, userId, id);
+      ensure(project.canManage, 404, "PROJECT_NOT_FOUND", "프로젝트 소식을 관리할 수 없습니다.");
+      return manageNews(db, userId, id, method, body, before, idSchema.optional().parse(route[2]));
+    }
     if (route[1] === "tasks") {
       const project = await current(db, userId, id);
       ensure(project.participant, 404, "TASK_NOT_FOUND", "현재 참여 중인 프로젝트의 작업만 열 수 있습니다.");
@@ -287,6 +300,8 @@ export async function withdrawFromProjects(db: PoolClient, userId: string, expec
   await db.query("DELETE FROM project_applications WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_participants WHERE user_id=$1", [userId]);
   await db.query("DELETE FROM project_join_requests WHERE user_id=$1", [userId]);
+  await db.query("DELETE FROM project_subscriptions WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
+  await db.query("DELETE FROM project_news WHERE project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_feedback WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("UPDATE project_pages SET published=false WHERE project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
 }

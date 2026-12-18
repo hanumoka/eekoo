@@ -1878,6 +1878,14 @@ export class Platform {
         "UPDATE apps SET availability=$1,revision=revision+1 WHERE id=$2",
         [data.status, app.id],
       );
+      if (data.status === "stopped") {
+        await db.query(
+          "INSERT INTO project_news_stops(game_id,project_id) SELECT game_id,id FROM projects WHERE game_id=$1",
+          [app.id],
+        );
+      } else {
+        await db.query("DELETE FROM project_news_stops WHERE game_id=$1", [app.id]);
+      }
       // DEC-0253 2: no new grants (checked on every launch, preview and grant use), issued grants end
       // now and open play screens close at their next check. Nothing is deleted (DEC-0253 4).
       const revokedSessions =

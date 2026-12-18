@@ -11,6 +11,7 @@ import { ProjectPages, Publication } from "./ProjectPages";
 import { ApplicationConversation, ApplicationLink } from "./ApplicationConversation";
 import { ParticipationControl, RequestNumber, ReviewRequest } from "./Participation";
 import { ReceivedFeedback } from "./ProjectFeedback";
+import { NewsEditor, NewsReader } from "./ProjectNews";
 import { Activity, ProjectTasks, TaskPage } from "./ProjectTasks";
 import type { MyActivity, TaskDiscussion } from "@zm/platform-contracts";
 import { kinds, icons } from "./project-kinds";
@@ -18,7 +19,7 @@ import desk from "./studio-desk.svg";
 import "./Projects.css";
 
 interface Controls { busy: boolean; run: RunAction }
-type ProjectRoute = Extract<Route, { name: "activity" | "task" | "projects" | "new-project" | "project" | "application" | "publication" }>;
+type ProjectRoute = Extract<Route, { name: "news" | "activity" | "task" | "projects" | "new-project" | "project" | "application" | "publication" }>;
 const modes = { free: "자유 참여", automatic: "자동 참여", approval: "승인제", invite: "초대제" };
 const base = "/me/projects";
 
@@ -73,14 +74,16 @@ export function Projects({ route, user, ready, revision, ...controls }: Controls
   if (route.name === "publication") {
     if (!page) return published.status;
     const hasResult = page.section === "intro" && (page.game || page.externalUrl);
-    return <Publication {...controls} page={page} kind={kinds[page.kind]} access={access.data}
+    return <Publication {...controls} page={page} kind={kinds[page.kind]} access={access.data} readerId={userId} revision={revision}
       fallback={!user ? (page.section === "recruit" || page.studioName || hasResult ? <Link className="button" to={paths.login(currentPath())}>
         {page.section === "recruit" ? "로그인하고 지원하기" : hasResult ? "로그인하고 의견 보내기" : "로그인하고 참여 조건 보기"}</Link> : null)
         : !userId ? <Link to={paths.account()}>계정 확인</Link> : access.status} />;
   }
-  if (!userId) return <section className="pr"><h1>{route.name === "activity" || route.name === "task" ? "내 활동" : "내 프로젝트"}</h1>
+  if (!userId) return <section className="pr"><h1>{route.name === "news" ? "구독 소식" :
+    route.name === "activity" || route.name === "task" ? "내 활동" : "내 프로젝트"}</h1>
     <Link className="button primary" to={user ? paths.account() : paths.login(currentPath())}>{user ? "계정 확인" : "로그인"}</Link>
   </section>;
+  if (route.name === "news") return <NewsReader userId={userId} postId={route.id} revision={revision} />;
   if (route.name === "activity") return activity.data ? <Activity data={activity.data} reload={activity.reload} /> : activity.status;
   if (route.name === "task") return task.data ? <TaskPage {...controls} data={task.data} reload={task.reload} />
     : <section className="pr"><Link className="pr-back" to={paths.activity()}>내 활동으로</Link>{task.status}</section>;
@@ -213,6 +216,7 @@ function Project({ project: p, ...controls }: Controls & { project: ProjectDetai
         </section>}
       </div>
       <aside>
+        {p.canManage && <NewsEditor project={p} {...controls} />}
         {p.feedbackCount !== undefined && <ReceivedFeedback projectId={p.id} userId={p.userId} count={p.feedbackCount} />}
         {p.gameLink && <GameLink key={p.gameLink.revision} id={p.id} link={p.gameLink} {...controls} />}
         <section><h2>내 참여 상태</h2>

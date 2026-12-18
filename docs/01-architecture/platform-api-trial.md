@@ -6,7 +6,7 @@
 
 2026-11-05 추가: 개인 데이터의 SDK·HTTP 요청/응답·오류는 [개인 저장 계약](personal-storage.md#sdk와-http)을 따른다.
 
-웹·SDK·BE 구현 담당자가 보는 로컬 시험 계약이다. 프로젝트 소유자가 관리한다. 2026-12-19에 프로젝트 검색과 게임 연결을 검토했다. 기본 계약은 ADR-0042에 있다.
+웹·SDK·BE 구현 담당자가 보는 로컬 시험 계약이다. 프로젝트 소유자가 관리한다. 2026-12-19에 프로젝트 검색과 게임 연결, 구독 소식을 검토했다. 기본 계약은 ADR-0042에 있다.
 
 API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/403/404/409/413/429. 웹 same-origin 프록시를 통해 HttpOnly 쿠키를 사용하고 인증된 변경 요청은 `X-CSRF-Token`을 보낸다. GET `/me` 응답의 csrf를 사용한다. 이메일 인증의 모든 POST는 설정한 웹 Origin도 요구한다. 비밀번호·증명 규칙은 [ADR-0045](../02-decisions/0045-email-password-and-desktop-preferences.md)를 따른다. 직접 API 요청도 같은 권한 검사를 받는다. 배열 조회는 배열 자체를 반환한다.
 
@@ -24,6 +24,11 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | POST /me/projects | `{owner, name, kind, requestId}` → `ProjectSummary`. 이름은 공백을 다듬어 1~60자, 종류는 `game`, `web`, `tool`, `other` 중 하나다. `personal`이면 로그인한 회원이 운영하고 참여한다. `studio`이면 현재 관리자만 `studioId`를 지정해 만든다. 같은 회원·UUID·내용으로 재시도하면 같은 프로젝트를 돌려준다. |
 | 스튜디오 개설 옵션 | `memberMode` 기본값은 `free`다. `automatic`은 현재 구성원과 새로 가입하는 구성원을 참여자로 등록한다. `external`은 기본 `{allowed:false}`, 허용 시 `{allowed:true,mode}`다. 내외부 모두 `free`, `approval`, `invite`가 가능하고 승인·초대 절차는 아직 지원하지 않는다. |
 | GET /me/projects/activity | [내 활동](platform-trial.md#동료에게-작업을-맡기고-내-활동에서-이어가기)에서 본인의 참여 프로젝트, 담당 작업, 보낸 지원을 조회한다. 담당 작업은 최근에 바뀐 순으로 반환한다. 참여가 끝나면 그 프로젝트의 작업은 제외한다. |
+| GET, PUT /me/projects/:id/subscription | 로그인한 회원의 선택을 조회하거나 `{subscribed}`로 바꾼다. 공개 소개가 있으면 결과물이 없어도 구독할 수 있다. 비공개로 바뀐 뒤에도 해제할 수 있다. 같은 값을 여러 번 보내도 선택은 하나만 남는다. |
+| GET /me/projects/news | [구독 소식](platform-trial.md#프로젝트를-구독하고-공개-소식-모아-보기)에 표시할 프로젝트와 현재 공개 글을 반환한다. 등록이 늦은 글부터 20개씩 보낸다. 다음 목록은 `?before=<next 값>`으로 읽는다. |
+| GET /me/projects/news/:newsId | 본인의 구독, 소개와 글의 공개 여부, 연결된 게임의 공개 조건, 운영자가 중지한 당시의 프로젝트를 목록과 똑같이 확인한다. 볼 수 없으면 제목이나 중지 사유 없이 404로 응답한다. |
+| GET, POST /me/projects/:id/news | 개인 운영자와 스튜디오 관리자만 비공개 글을 포함한 관리 목록을 보거나 `{requestId,title,content}`로 공개한다. 제목은 한 줄 80자, 본문은 2,000자까지다. 같은 요청으로 글을 중복 등록하지 않는다. |
+| PUT /me/projects/:id/news/:newsId | 관리자가 `{published,revision}`으로 글을 숨기거나 다시 공개한다. 다른 프로젝트의 글을 바꾸거나 예전 화면에서 변경을 덮어쓸 수 없다. 구독자에게 소식이 보이지 않는 기간에도 글을 숨길 수 있다. |
 | GET /me/projects/:id | 위 목록에 포함되는 프로젝트의 `ProjectDetail`. 현재 참여자에게만 `work`에 해당 프로젝트의 참여자와 작업을 담는다. 개인 운영자와 현재 팀 관리자에게만 `pages`에 비공개 글까지, `applications`에 지원 번호, 지원자의 현재 활동명, 지원 내용, 답장 수와 마지막 발신자 구분을 제공한다. 개인 게임 프로젝트 운영자에게는 `gameLink`에 현재 연결한 게임 ID와 수정 번호, 선택할 수 있는 공개 게임 목록을 제공한다. |
 | POST /me/projects/:id/tasks | 참여자가 `{requestId,title,description?,assigneeId}`로 등록한다. 작업 이름은 1~80자, 설명은 1,000자까지다. 담당자는 같은 프로젝트의 현재 참여 번호로 정한다. 같은 요청을 반복해도 작업을 한 번만 만든다. |
 | GET /me/projects/:id/tasks/:taskId | 현재 참여자에게만 설명과 담당자, 진행 상태, 수정 번호와 최근 답장 30개를 준다. `?before=31`은 31번보다 앞선 답장 최대 30개다. 다른 프로젝트의 작업 번호나 참여가 끝난 계정에는 404로 응답한다. |

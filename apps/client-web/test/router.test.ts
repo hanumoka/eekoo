@@ -23,6 +23,9 @@ test("커뮤니티 화면 경로: 첫 화면은 게임 목록, 바탕화면은 /
   assert.deepEqual(parseRoute("/account"), { name: "account" });
   assert.deepEqual(parseRoute(paths.projects()), { name: "projects" });
   assert.deepEqual(parseRoute(paths.activity()), { name: "activity" });
+  assert.deepEqual(parseRoute(paths.news()), { name: "news" });
+  assert.deepEqual(parseRoute(paths.news("first")), { name: "news", id: "first" });
+  assert.notEqual(parseRoute("/my/news/first/more").name, "news");
   assert.deepEqual(parseRoute(paths.task("team-a", "task-1")), { name: "task", id: "team-a", taskId: "task-1" });
   assert.deepEqual(parseRoute("/my/projects/team-a/tasks"), { name: "not-found" });
   assert.deepEqual(parseRoute("/my/projects/team-a/tasks/task-1/edit"), { name: "not-found" });

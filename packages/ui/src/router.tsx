@@ -13,6 +13,7 @@ export type Route =
   | { name: "play"; id: string }
   | { name: "projects" }
   | { name: "activity" }
+  | { name: "news"; id?: string }
   | { name: "task"; id: string; taskId: string }
   | { name: "new-project" }
   | { name: "project"; id: string }
@@ -48,6 +49,10 @@ export function parseRoute(pathname: string, search = ""): Route {
     return { name: "login", next: safeNext(new URLSearchParams(search).get("next")) };
   if (parts[0] === "account" && parts.length === 1) return { name: "account" };
   if (parts[0] === "my" && id === "activity" && parts.length === 2) return { name: "activity" };
+  if (parts[0] === "my" && id === "news") {
+    if (parts.length === 2) return { name: "news" };
+    if (parts.length === 3 && parts[2] && segmentPattern.test(parts[2])) return { name: "news", id: parts[2] };
+  }
   if (parts[0] === "my" && id === "projects") {
     if (parts.length === 2) return { name: "projects" };
     if (parts.length === 3 && parts[2] === "new") return { name: "new-project" };
@@ -82,6 +87,7 @@ export const paths = {
   play: (id: string): string => `/games/${encodeURIComponent(id)}/play`,
   projects: (): string => "/my/projects",
   activity: (): string => "/my/activity",
+  news: (id?: string): string => id ? "/my/news/" + encodeURIComponent(id) : "/my/news",
   task: (id: string, taskId: string): string =>
     `/my/projects/${encodeURIComponent(id)}/tasks/${encodeURIComponent(taskId)}`,
   newProject: (): string => "/my/projects/new",

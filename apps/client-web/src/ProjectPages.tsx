@@ -9,6 +9,7 @@ import { Link, paths } from "@zm/ui/router";
 import type { RunAction } from "@zm/ui/types";
 import { ParticipationControl } from "./Participation";
 import { FeedbackComposer } from "./ProjectFeedback";
+import { Subscribe } from "./ProjectNews";
 
 interface Controls { busy: boolean; run: RunAction }
 const titles = { intro: "프로젝트 소개", recruit: "모집 글" };
@@ -139,8 +140,9 @@ function ExternalDestination({ address, web }: { address: string; web: boolean }
   </div>;
 }
 
-export function Publication({ page, kind, access, fallback, busy, run }: Controls & {
+export function Publication({ page, kind, access, fallback, busy, run, readerId, revision }: Controls & {
   page: ProjectPublication; kind: string; access?: ProjectAccess; fallback: ReactNode;
+  readerId: string | undefined; revision: number;
 }) {
   const other = page.section === "intro" ? "recruit" : "intro";
   const [message, setMessage] = useState("");
@@ -148,6 +150,7 @@ export function Publication({ page, kind, access, fallback, busy, run }: Control
   return <article className="pr pr-public">
     <p>{kind} · {page.studioName ?? "개인 프로젝트"}{page.ended && " · 활동 종료"}</p>
     <h1>{page.name}</h1>
+    {page.section === "intro" && <Subscribe projectId={page.id} userId={readerId} revision={revision} busy={busy} run={run} />}
     <section className="pr-panel">
       <div className="pr-title"><h2>{titles[page.section]}</h2>
         {page.linked && <Link to={paths.publication(page.id, other)}>{titles[other]} 보기</Link>}</div>

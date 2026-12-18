@@ -72,6 +72,28 @@ export interface FeedbackInbox {
   next: string | null;
 }
 
+export const createNewsSchema = z.object({
+  requestId: z.string().uuid(),
+  title: plainText(80).refine(value => /[^\p{Cf}\s]/u.test(value) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value),
+    "제목을 한 줄로 입력해 주세요."),
+  content: plainText(2000).refine(value => /[^\p{Cf}\s]/u.test(value), "소식 내용을 입력해 주세요."),
+}).strict();
+export interface Subscription { userId: string; subscribed: boolean }
+export interface NewsProject { id: string; name: string; kind: ProjectKind; studioName: string | null }
+interface NewsText { id: string; title: string; content: string; createdAt: string }
+export interface NewsFeed {
+  userId: string;
+  projects: NewsProject[];
+  items: (NewsText & { project: NewsProject })[];
+  next: string | null;
+}
+export interface ManagedNews {
+  userId: string;
+  deliverable: boolean;
+  items: (NewsText & { published: boolean; revision: number })[];
+  next: string | null;
+}
+
 export interface ProjectSummary {
   id: string;
   name: string;
