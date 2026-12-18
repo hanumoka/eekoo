@@ -25,7 +25,7 @@ export function CommunityLayout({
 }): React.JSX.Element {
   const inGames = route.name === "list" || route.name === "game";
   return (
-    <div className="community">
+    <div className={route.name === "profile" ? "community is-profile" : "community"}>
       <a className="skip-link" href="#community-main">본문으로 건너뛰기</a>
       <header className="community-header">
         <Link to={paths.list()} className="community-logo"><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />Eekoo</Link>

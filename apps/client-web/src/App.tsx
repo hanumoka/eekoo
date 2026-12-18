@@ -256,9 +256,9 @@ export function App(): React.JSX.Element {
         case "new-game": return <GameUpload key="new" user={user} busy={busy} run={run} />;
         case "new-version": return <GameUpload key={route.id} gameId={route.id} user={user} busy={busy} run={run} />;
         case "operator": return <p role="status">Admin 웹으로 이동합니다.</p>;
-        case "profile": return <MemberProfile key={user?.id ?? "guest"} user={user} busy={busy} ready={ready} run={run} />;
+        case "profile": return <MemberProfile key={user?.id ?? "guest"} {...common} ready={ready} />;
         case "login": case "account": return <div className="community-account-page">
-          <Account {...common} testMode={testMode} mailboxUrl={mailboxUrl} onWithdraw={secret => {
+          <Account key={user?.id ?? "guest"} {...common} testMode={testMode} mailboxUrl={mailboxUrl} onWithdraw={secret => {
             acceptUser(null); if (secret) setLookupSecret(secret);
           }} />
         </div>;
@@ -280,7 +280,7 @@ export function App(): React.JSX.Element {
       case "operator": return user?.operator ? <Operator {...common} user={user} onLaunch={launch} /> : null;
       case "workspace": return <WorkspaceSettings user={user} sync={sync} snapshot={snapshot} busy={busy} openWindowCount={saveable.length}
         onSaveLayout={saveLayout} onRestoreLayout={restoreLayout} onLogin={()=>openSystem("account")}/>;
-      case "account": return <Account {...common} testMode={testMode} mailboxUrl={mailboxUrl} onWithdraw={secret => {
+      case "account": return <Account key={user?.id ?? "guest"} {...common} testMode={testMode} mailboxUrl={mailboxUrl} onWithdraw={secret => {
         acceptUser(null); if (secret) setLookupSecret(secret);
       }} />;
       default: return null;

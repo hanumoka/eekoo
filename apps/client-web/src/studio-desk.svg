@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 140" fill="none">
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <!-- Window, moon and rooftops -->
+    <rect x="85" y="9" width="114" height="81" rx="5" fill="#24252d" stroke="#706985" stroke-width="1.5"/>
+    <rect x="90" y="14" width="104" height="70" rx="2" fill="#37354e"/>
+    <path d="M90 61h10v-8h6v4h8v9h11V53h13V42h9v8h7v15h7V55h17v7h7V51h9v33H90z" fill="#29283a"/>
+    <path d="M158 32h3m-1.5-1.5v3M117 26h4m-2-2v4M102 40h2m-1-1v2M151 22h1m30 23h1m-53-10h1" stroke="#c7b7ff" stroke-width="1.5"/>
+    <path d="M180 34a10 10 0 0 1-12-13 10 10 0 1 0 12 13Z" fill="#f7d597"/>
+    <path d="M142 14v70M90 49h104" stroke="#24252d" stroke-width="3"/>
+    <path d="M81 90h122" stroke="#87819c" stroke-width="2"/>
+    <!-- Task lamp -->
+    <path d="M38 108h27M51 107 36 80l25-20 5 6" stroke="#aba0d2" stroke-width="3"/>
+    <circle cx="36" cy="80" r="3.6" fill="#24252d" stroke="#aba0d2" stroke-width="2"/>
+    <circle cx="74" cy="77" r="5" fill="#f7d597"/>
+    <path d="m57 78 5-12 7-5 13 2 4 5-25 16z" fill="#a697d4" stroke="#c7b7ff" stroke-width="1.5"/>
+    <!-- Workstation -->
+    <path d="M124 92v13l-9 3h38l-9-3V92" fill="#756d93" stroke="#afa5d1" stroke-width="1.5"/>
+    <rect x="93" y="50" width="82" height="49" rx="4" fill="#24252d" stroke="#b8abde" stroke-width="2"/>
+    <rect x="98" y="55" width="72" height="37" rx="2" fill="#17181f"/>
+    <path d="m112 72 8-7 8 7-8 7z" stroke="#c7b7ff" stroke-width="2.5"/>
+    <path d="M136 67h20m-20 6h10m6 0h8m-24 6h16" stroke="#9288b2" stroke-width="2.5"/>
+    <path d="M136 67h8m-8 12h5" stroke="#97d6b5" stroke-width="2.5"/>
+    <path d="M82 97h11v10H82zM82 99h-4v5h4" fill="#f7d597" stroke="#f7d597" stroke-width="1.5"/>
+    <path d="M174 105h28m-24-4h25" stroke="#b8abde" stroke-width="3"/>
+    <!-- Plant -->
+    <path d="M227 98V75m0 19-11-10m11 4 10-12" stroke="#97d6b5" stroke-width="2"/>
+    <path d="M226 81q-14-10-6-22 12 6 6 22Zm4 3q1-19 18-17-1 14-18 17Z" fill="#97d6b5"/>
+    <path d="M224 92q-16 0-17-13 15-1 17 13Z" fill="#699d85"/>
+    <path d="M216 94h22l-3 14h-16z" fill="#9384bd" stroke="#c7b7ff" stroke-width="1.5"/>
+    <path d="M18 109h244M38 114v16m205-16v16M39 115h204" stroke="#9188ad" stroke-width="2"/>
+    <path d="M25 130h52m117 0h62" stroke="#454250" stroke-width="2"/>
+  </g>
+</svg>

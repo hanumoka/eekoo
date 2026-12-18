@@ -197,6 +197,24 @@ export interface UserView {
  */
 export interface WithdrawalPreview {
   gamesToDelete: number;
+  /** Omitted for members who do not belong to any studio. */
+  studios?: StudioWithdrawal[];
+}
+export interface StudioView {
+  id: string;
+  name: string;
+  role: "admin" | "member";
+  memberCount: number;
+  revision: number;
+}
+export interface MyStudios {
+  userId: string;
+  studios: StudioView[];
+}
+export interface StudioWithdrawal {
+  id: string;
+  name: string;
+  effect: "leave" | "end" | "transfer";
 }
 /** DEC-0280 6: the implementation sets the length cap. Counted in Unicode code points. */
 export const CREATOR_NAME_MAX = 40;
@@ -208,6 +226,9 @@ const CREATOR_NAME_FORBIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u
 export const profileNameSchema = z.string().trim().min(1, "활동명을 입력해 주세요.")
   .refine(name => [...name].length <= 40, "활동명은 40자까지 입력할 수 있습니다.")
   .refine(name => !CREATOR_NAME_FORBIDDEN.test(name), "활동명에는 줄바꿈이나 제어 문자를 쓸 수 없습니다.");
+export const studioNameSchema = z.string().trim().min(1, "스튜디오 이름을 입력해 주세요.")
+  .refine(name => [...name].length <= 40, "스튜디오 이름은 40자까지 입력할 수 있습니다.")
+  .refine(name => !CREATOR_NAME_FORBIDDEN.test(name), "스튜디오 이름에는 줄바꿈이나 제어 문자를 쓸 수 없습니다.");
 /**
  * Minimal creator name rules (DEC-0280 6): trim, not empty, at most CREATOR_NAME_MAX characters,
  * no control characters. Duplicates and banned words are not checked (DEC-0280 7).

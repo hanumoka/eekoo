@@ -7,6 +7,11 @@
 1. 일반 창에서 `http://localhost:4300/profile`을 열고 ‘로그인하고 프로필 열기’를 누른다. 모의 Google 로그인에서 일반 회원 `alice@test.com`을 선택한 뒤 활동명을 저장한다.
 2. 시크릿 창에서 `http://localhost:4300/admin/`을 열고 ‘이메일로 로그인’에서 `admin@test.com`과 개발용 비밀번호를 입력한다. ‘회원 조회와 이용 정지’에서 회원의 계정 이메일 또는 방금 저장한 활동명을 찾는다. `pnpm platform:setup`과 `pnpm platform:dev`는 로컬 시험 모드에서 이 운영자를 준비한다. 이미 설정한 비밀번호는 유지한다.
 3. 일반 창에서 활동명을 바꾼 뒤 시크릿 창에서 새 활동명으로 검색한다. 같은 회원 ID에 새 이름이 나오면 두 화면이 같은 회원을 읽은 것이다. 일반 창에서 Admin 주소를 열면 운영자 전용 안내가 나온다.
+4. 일반 창의 ‘내 프로필 → 내 스튜디오’에서 ‘스튜디오 만들기’를 누른다. 이름을 입력하고 ‘만들기’를 누르면 해당 팀에 ‘관리자’와 ‘1명’이 보인다. 두 번째 팀도 만든 뒤 첫 팀의 이름만 바꾸고 새로고침한다. 두 팀의 이름과 내 활동명이 각각 유지되는지 확인한다.
+5. 일반 창에서 Admin 웹을 다시 연다. 스튜디오를 만든 후에도 회원 조회는 거부된다. 시크릿 창에서 클라이언트 웹의 ‘내 프로필’을 열면 방금 만든 두 팀이 운영자의 목록에 나타나지 않는다.
+6. 일반 창의 ‘내 계정 → 계정 탈퇴’에서 마지막 구성원인 팀의 활동 종료 안내를 확인한다. 확인을 마치면 탈퇴하지 않고 프로필로 돌아간다.
+
+스튜디오를 만들 때 프로젝트나 게임은 생기지 않는다. 이 시험판에서 팀을 관리하는 기능은 이름 변경까지다. 동료 초대와 관리자 승계 화면은 아직 없다. `node scripts/platform-web-check.mjs studios`는 별도 DB에 다른 팀의 일반 구성원인 경우도 마련해 권한과 탈퇴 안내를 검사한다.
 
 두 창에 같은 계정이 보이면 일반 창과 시크릿 창을 구분해 각각 다시 로그인한다. 화면이나 요청이 실패하면 `http://localhost:4300/v1/health`에서 서버 응답과 `testAuth` 값을 확인한다. 요청과 응답 형식은 [로컬 시험 API 계약](platform-api-trial.md)에 있다.
 
@@ -121,7 +126,7 @@ Android 시험 환경은 [Android 안내](../../apps/android/README.md)를 따�
 
 전제: `pnpm install`과 `pnpm platform:setup`, 클라이언트 14600·Admin 14602·API 14610·자산 14611·개발 메일함 14612 포트가 비어 있어야 한다. 기본 브라우저는 Windows의 Edge이며 Linux에서는 `pnpm --filter @zm/client-web exec playwright install --with-deps chromium` 후 `PLAYWRIGHT_CHANNEL=chromium`을 환경변수로 지정한다.
 
-1. `pnpm test:web-flows`를 실행한다. 부분 확인은 `node scripts/platform-web-check.mjs` 뒤에 `external-deletion`, `moderation`, `runner-lifecycle`, `desktop`, `desktop-icons`, `email-auth` 중 하나를 지정한다.
+1. `pnpm test:web-flows`를 실행한다. 부분 확인은 `node scripts/platform-web-check.mjs` 뒤에 `studios`, `external-deletion`, `moderation`, `runner-lifecycle`, `desktop`, `desktop-icons`, `email-auth` 중 하나를 지정한다.
 2. 도구는 trial 컨테이너의 소유 label을 확인하고 무작위 `zmwebui_` DB·임시 파일·자기 서버를 만든다. 기존 `zmtrial`·`.trial/files`를 초기화하지 않는다. 외부 삭제 8개·검수 표본 5개·실행 화면 2개 확인을 같은 전용 환경에서 실행한다. 마지막 시험은 실제 FE와 합성 HTTP 응답으로 초기 실행 40회와 후속 문서 이동을 확인한다.
 3. `apps/client-web/e2e-out/`의 실행별 `result.json`과 스크린샷을 확인한다. 조회 자격은 스크린샷에서 가리고 원문 오류 로그를 출력하지 않는다. CI는 결과 JSON만 보관한다.
 

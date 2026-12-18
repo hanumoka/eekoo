@@ -2,13 +2,9 @@
 .community {
   min-height: 100dvh;
 }
-.member-profile {
-  max-width: 32rem;
-}
-.member-profile form {
-  display: grid;
-  gap: 1rem;
-  justify-items: start;
+.withdrawal-studios li {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 .community-header {
   position: sticky;

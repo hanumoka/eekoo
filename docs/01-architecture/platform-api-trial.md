@@ -6,7 +6,7 @@
 
 2026-11-05 추가: 개인 데이터의 SDK·HTTP 요청/응답·오류는 [개인 저장 계약](personal-storage.md#sdk와-http)을 따른다.
 
-대상: 웹·SDK·BE 구현 담당자. 소유자: 프로젝트 소유자. 검토일: 2026-11-02. ADR-0042의 구현 계약이며 운영 공개 판이 아니다.
+웹·SDK·BE 구현 담당자가 보는 로컬 시험 계약이다. 프로젝트 소유자가 관리한다. 2026-12-18에 스튜디오와 계정 탈퇴 요청을 검토했다. 기본 계약은 ADR-0042에 있다.
 
 API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/403/404/409/413/429. 웹 same-origin 프록시를 통해 HttpOnly 쿠키를 사용하고 인증된 변경 요청은 `X-CSRF-Token`을 보낸다. GET `/me` 응답의 csrf를 사용한다. 이메일 인증의 모든 POST는 설정한 웹 Origin도 요구한다. 비밀번호·증명 규칙은 [ADR-0045](../02-decisions/0045-email-password-and-desktop-preferences.md)를 따른다. 직접 API 요청도 같은 권한 검사를 받는다. 배열 조회는 배열 자체를 반환한다.
 
@@ -17,6 +17,9 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | GET /auth/:provider/start | OAuth로 이동. 실제 설정이 없으면 503 |
 | GET /me | `UserView`. 클라이언트의 `/profile`은 `profileName`을 읽는다. 아직 활동명을 저장하지 않은 회원은 `null`이다. |
 | PUT /me/profile | `{profileName}` → `{profileName}`. 로그인한 회원 본인의 커뮤니티 활동명을 저장한다. 앞뒤 공백을 지우고 유니코드 코드 포인트 1~40개를 허용한다. 회원끼리 이름이 겹칠 수 있다. 게임에 표시하는 제작자 이름은 별도로 관리한다. |
+| GET /me/studios | → `{userId, studios}`. 로그인한 회원이 소속된 활동 중인 팀을 최근에 만든 순서로 돌려준다. 각 `StudioView`에는 `id`, `name`, `role`(`admin` 또는 `member`), `memberCount`, `revision`이 있다. |
+| POST /me/studios | `{name, requestId}` → `StudioView`. 서버가 세션의 회원을 첫 관리자로 등록하면서 스튜디오를 만든다. 이름은 앞뒤 공백을 지우고 유니코드 코드 포인트 1~40개를 허용한다. 같은 회원이 같은 UUID와 이름으로 재시도하면 현재 소속과 권한을 다시 확인해 같은 팀을 돌려준다. 같은 UUID에 다른 이름을 보내면 409 `IDEMPOTENCY_CONFLICT`. |
+| PUT /me/studios/:id | `{name, revision}` → `StudioView`. 해당 팀의 현재 관리자만 이름을 바꾼다. 일반 구성원은 403 `STUDIO_ADMIN_REQUIRED`, 소속되지 않았거나 활동을 종료한 팀은 404 `STUDIO_NOT_FOUND`, 수정 번호가 다르면 409 `REVISION_CONFLICT`. 서비스 운영 권한과 팀별 관리 권한은 별개다. |
 | GET /me/workspace?expectedUserId= | 계정별 환경·저장한 창 배치·수정 번호. [상세 계약](workspace.md#http와-데이터) |
 | PUT /me/workspace | {expectedUserId,revision,requestId,workspace}. 충돌 409, 같은 마지막 요청 재시도는 같은 결과 |
 | POST /logout | `{}` → `{ok:true}` |
@@ -82,8 +85,8 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | PUT /operator/users/:id/availability | `{status:'active'|'suspended',reason}`. 사유 필수, 같은 상태는 409 `ALREADY_SUSPENDED`·`NOT_SUSPENDED`. 정지된 회원은 로그인해도 올리기·내 게임·플레이가 막히고(403 `ACCOUNT_SUSPENDED`) 데이터는 남는다. 그 회원의 게임은 중지되지 않으며 해제해도 따로 한 게임 중지는 풀리지 않는다(zm-docs DEC-0271). 감사 기록 `user.availability` |
 | (게임 신고) | 없음. 첫 버전에는 게임 신고를 두지 않는다(zm-docs DEC-0256). 예전 `POST /apps/:id/reports`·`GET /me/reports`·`GET /operator/reports`·`POST /operator/reports/:id/decisions`는 404. 남은 `reports` 행은 보여 주지 않는다 |
 | POST /me/withdrawal/prepare | 최근 재인증 → `{receiptId,lookupSecret}`. 링크를 먼저 보관, 탈퇴는 아직 접수하지 않음 |
-| GET /me/withdrawal | → `WithdrawalPreview` `{gamesToDelete}`. 탈퇴 확인 화면이 함께 삭제될 게임 수를 보여 준다(zm-docs DEC-0272 4). 정지된 회원의 제한 세션도 부를 수 있다 |
-| POST /me/withdrawal | `{confirmed:true,receiptId,gamesToDelete?}` + 최근 재인증 → `{status:'withdrawn',deletedGames}`. 같은 트랜잭션에서 그 회원의 게임을 공개 상태와 관계없이 모두 `DELETE /developer/apps/:id`와 같은 단계로 삭제한다(실행 권한 종료·모든 버전 파일 정리 시작, zm-docs DEC-0272 2·3). 소유 게임은 더 이상 탈퇴를 막지 않는다. `gamesToDelete`를 보내면 지금 수와 같아야 한다(다르면 409 `WITHDRAWAL_GAMES_CHANGED`). 정지된 회원도 탈퇴한다(DEC-0272 7). 응답 유실 뒤에도 미리 보관한 링크로 조회 |
+| GET /me/withdrawal | → `{gamesToDelete, studios?}`. 함께 삭제될 개인 게임 수와 소속 팀별 `{id, name, effect}`를 보여 준다. `leave`는 소속 종료, `end`는 마지막 구성원의 탈퇴로 팀 활동 종료, `transfer`는 관리자 승계 필요를 뜻한다. 소속이 없으면 `studios`를 생략한다. 웹은 `expectedUserId`를 쿼리에 넣어 화면을 연 계정과 세션이 다르면 409 `CURRENT_ACCOUNT_CHANGED`를 받는다. 정지된 회원도 확인할 수 있다. |
+| POST /me/withdrawal | `{confirmed:true,receiptId,gamesToDelete?,studios?}`와 최근 재인증 → `{status:'withdrawn',deletedGames}`. 확인 화면에서 받은 팀 목록을 순서대로 보낸다. 서버가 다시 확인해 승계가 필요하면 409 `STUDIO_TRANSFER_REQUIRED`, 팀 목록이나 이름·결과가 달라지면 409 `WITHDRAWAL_STUDIOS_CHANGED`, 보낸 게임 수가 다르면 409 `WITHDRAWAL_GAMES_CHANGED`로 거부한다. 계정 탈퇴, 소속과 팀 활동 종료, 모든 개인 게임 삭제를 한 트랜잭션으로 처리한다(DEC-0272·0325·0326). 정지된 회원도 같은 조건으로 탈퇴하고 보관한 링크로 결과를 확인한다. |
 | GET /developer/deletion-requests | 본인 앱의 외부 삭제 요청[] |
 | POST /developer/deletion-requests/:id/results | `{status:'processing'|'developer_reported_completed'|'needs_attention',note}` |
 | GET /withdrawal-status | `Authorization: Bearer <조회비밀>` → 최소 삭제 상태. `platformStatus`는 계정 정리만 뜻한다. `games`는 `{deleted,fileCleanup:'in_progress'|'completed'|'no_games'}`로 탈퇴가 지운 게임의 파일 정리를 따로 알린다(DEC-0272 6). external 항목은 `{appId,appName,status}` |

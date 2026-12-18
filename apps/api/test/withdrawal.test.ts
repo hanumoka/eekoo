@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile,mkdtemp,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import pg from 'pg';
 import { createZip } from '@zm/cli';
 import { GAME_BUNDLE_LIMITS,type AppSessionView,type UserView,type WithdrawalPreview } from '@zm/platform-contracts';
+import type { MyStudios, StudioView } from '@zm/platform-contracts';
 import { Database } from '../src/db.js';
 import { workOnce } from '../src/worker.js';
 import { secret } from '../src/common.js';
@@ -133,6 +134,8 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       // DEC-0271 4: suspension leaves the game public; only the withdrawal deletes it.
       assert.equal((await guest.call(`/games/${own.id}`)).status,200);
       assert.equal((await bob.call('/developer/apps')).status,403);
+      assert.equal((await bob.call('/me/studios')).status, 403);
+      assert.equal((await bob.call('/me/studios', 'POST', { name: '정지 중인 계정', requestId: randomUUID() })).status, 403);
       assert.equal((await bob.ok<UserView>('/me')).status,'suspended');
       assert.deepEqual(await bob.ok<WithdrawalPreview>('/me/withdrawal'),{gamesToDelete:1});
       await bob.ok('/test/reauth','POST',{provider:'google'});
@@ -147,6 +150,72 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
     });
     await t.test('운영자는 운영자 역할을 정리하기 전에는 탈퇴하지 않음',async()=>{
       const refused=await withdraw(owner);assert.equal(refused.result.status,409);assert.equal(refused.result.data.code,'OPERATOR_TRANSFER_REQUIRED');
+    });
+    await t.test('스튜디오는 팀별로 관리하고 탈퇴 확정 시점에 모든 팀을 다시 확인한다', async () => {
+      const member = await alice.login('alice');
+      const operator = await owner.ok<UserView>('/me');
+      const list = (client: Client) => client.ok<MyStudios>('/me/studios');
+      const create = (client: Client, name: string, requestId = randomUUID()) =>
+        client.ok<StudioView>('/me/studios', 'POST', { name, requestId });
+      const input = { name: '새벽 작업실', requestId: randomUUID() };
+      assert.equal((await guest.call('/me/studios')).status, 401);
+      assert.equal((await guest.call('/me/studios', 'POST', input)).status, 401);
+      const noToken = new Client(base);
+      noToken.cookie = alice.cookie;
+      assert.equal((await noToken.call('/me/studios', 'POST', input)).data.code, 'CSRF_INVALID');
+      for (const name of ['   ', '별'.repeat(41), '앞\n뒤', '앞\u202E뒤']) {
+        assert.equal((await alice.call('/me/studios', 'POST', { ...input, name })).status, 400);
+      }
+      for (const extra of [{ userId: operator.id }, { role: 'admin' }, { operator: true }]) {
+        assert.equal((await alice.call('/me/studios', 'POST', { ...input, ...extra })).status, 400);
+      }
+      assert.deepEqual(await list(alice), { userId: member.id, studios: [] });
+      const [first, retry] = await Promise.all([
+        create(alice, '  새벽 작업실  ', input.requestId), create(alice, input.name, input.requestId),
+      ]);
+      assert.deepEqual(first, { id: retry.id, name: input.name, revision: 0, memberCount: 1, role: 'admin' });
+      assert.deepEqual(retry, first);
+      assert.equal((await alice.call('/me/studios', 'POST', { ...input, name: '별밤' })).status, 409);
+      assert.equal((await alice.call('/operator/members')).status, 403);
+      assert.equal((await alice.ok<UserView>('/me')).operator, false);
+      assert.deepEqual((await list(owner)).studios, []);
+      const route = `/me/studios/${first.id}`;
+      const rename = { name: '달빛 작업실', revision: 0 };
+      assert.equal((await owner.call(route, 'PUT', rename)).status, 404);
+      const changed = await alice.ok<StudioView>(route, 'PUT', rename);
+      assert.deepEqual(changed, { ...first, name: rename.name, revision: 1 });
+      assert.equal((await alice.call(route, 'PUT', { ...rename, name: '오래된 이름' })).status, 409);
+      assert.deepEqual(await create(alice, input.name, input.requestId), changed);
+
+      const second = await create(alice, '🎮'.repeat(40));
+      const third = await create(owner, '동료의 팀', input.requestId);
+      // Membership fixtures only. Creating a team does not invite anyone.
+      await db.pool.query("INSERT INTO studio_members(studio_id,user_id,role) VALUES($1,$2,'member')", [third.id, member.id]);
+      const mine = (await list(alice)).studios;
+      assert.equal(mine.length, 3);
+      assert.equal(mine.find(s => s.id === third.id)?.role, 'member');
+      assert.equal((await alice.call(`/me/studios/${third.id}`, 'PUT', rename)).status, 403);
+      const preview = () => alice.ok<WithdrawalPreview>('/me/withdrawal');
+      const before = await preview();
+      assert.equal((await alice.call(`/me/withdrawal?expectedUserId=${operator.id}`)).data.code, 'CURRENT_ACCOUNT_CHANGED');
+      assert.deepEqual(await alice.ok(`/me/withdrawal?expectedUserId=${member.id}`), before);
+      assert.equal(before.studios?.find(s => s.id === third.id)?.effect, 'leave');
+      assert.equal(before.studios?.filter(s => s.effect === 'end').length, 2);
+      assert.equal((await withdraw(alice)).result.data.code, 'WITHDRAWAL_STUDIOS_CHANGED');
+      await db.pool.query("INSERT INTO studio_members(studio_id,user_id,role) VALUES($1,$2,'member')", [second.id, operator.id]);
+      assert.equal((await preview()).studios?.find(s => s.id === second.id)?.effect, 'transfer');
+      assert.equal((await withdraw(alice, { ...before })).result.data.code, 'STUDIO_TRANSFER_REQUIRED');
+      assert.equal((await list(alice)).studios.length, 3);
+      await db.pool.query("UPDATE studio_members SET role='admin' WHERE studio_id=$1 AND user_id=$2", [second.id, operator.id]);
+      assert.equal((await withdraw(alice, { ...before })).result.data.code, 'WITHDRAWAL_STUDIOS_CHANGED');
+      const after = await preview();
+      assert.equal(after.studios?.find(s => s.id === second.id)?.effect, 'leave');
+      assert.equal((await withdraw(alice, { ...after })).result.status, 200);
+      assert.equal((await db.pool.query('SELECT ended_at IS NOT NULL AS ended FROM studios WHERE id=$1', [first.id])).rows[0]?.ended, true);
+      assert.equal((await db.pool.query('SELECT 1 FROM studio_members WHERE user_id=$1', [member.id])).rowCount, 0);
+      assert.deepEqual(new Set((await list(owner)).studios.map(s => s.id)), new Set([second.id, third.id]));
+      assert.notEqual((await alice.login('alice')).id, member.id);
+      assert.deepEqual((await list(alice)).studios, []);
     });
   }finally{
     child.kill('SIGTERM');await new Promise<void>(resolve=>{if(child.exitCode!==null)resolve();else{child.once('exit',()=>resolve());setTimeout(()=>{child.kill('SIGKILL');resolve();},3000).unref();}});

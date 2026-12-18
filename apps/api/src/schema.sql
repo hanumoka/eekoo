@@ -247,3 +247,19 @@ ALTER TABLE game_file_cleanups ADD CONSTRAINT game_file_cleanups_kind_check CHEC
  (kind='version' AND version_id IS NOT NULL) OR (kind='images' AND version_id IS NULL));
 ALTER TABLE game_file_cleanups ALTER COLUMN version_id DROP NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS game_file_cleanups_images ON game_file_cleanups(app_id) WHERE kind='images';
+
+-- A team has members independently of projects, game ownership or operator access.
+CREATE TABLE IF NOT EXISTS studios (
+  id uuid PRIMARY KEY,
+  name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 40),
+  revision integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  ended_at timestamptz
+);
+CREATE TABLE IF NOT EXISTS studio_members (
+  studio_id uuid NOT NULL REFERENCES studios(id),
+  user_id uuid NOT NULL REFERENCES users(id),
+  role text NOT NULL CHECK (role IN ('admin', 'member')),
+  PRIMARY KEY (studio_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS studio_members_user ON studio_members(user_id);

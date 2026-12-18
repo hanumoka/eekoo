@@ -34,6 +34,9 @@ import { mailboxUrl } from "./mail.js";
 import { cloudRequest, clearCloud } from "./cloud.js";
 import { operatorGames, operatorMembers } from "./operator.js";
 import {
+  createStudio, myStudios, renameStudio, studioEffects, withdrawalStudios, withdrawFromStudios,
+} from "./studios.js";
+import {
   checkImage,
   gameImagePath,
   gameImages,
@@ -974,6 +977,10 @@ export class Platform {
       await db.query("UPDATE users SET profile_name=$1 WHERE id=$2", [profileName, a.id]);
       return { profileName };
     }
+    if (method === "GET" && path === "/me/studios") return myStudios(db, a.id);
+    if (method === "POST" && path === "/me/studios") return createStudio(db, a.id, body);
+    if (method === "PUT" && segments[0] === "me" && segments[1] === "studios" && segments.length === 3)
+      return renameStudio(db, a.id, at(2), body);
     if (method === "PUT" && path === "/me/creator-name") {
       // DEC-0280 3: every game of this member shows the new name at once.
       const data = z.object({ creatorName: z.string().max(400) }).strict().parse(body);
@@ -1959,10 +1966,14 @@ export class Platform {
       );
       return { receiptId: id, lookupSecret };
     }
-    if (method === "GET" && path === "/me/withdrawal")
+    if (method === "GET" && path === "/me/withdrawal") {
+      ensure(req.query.expectedUserId === undefined || req.query.expectedUserId === a.id, 409,
+        "CURRENT_ACCOUNT_CHANGED", "로그인 계정이 바뀌었습니다. 현재 계정으로 다시 확인해 주세요.");
+      const studios = await studioEffects(db, a.id);
       // DEC-0272 4: the confirmation screen shows how many games the withdrawal deletes. Suspended
       // members reach this through the restricted session too (DEC-0272 7).
       return {
+        ...(studios.length ? { studios } : {}),
         gamesToDelete:
           (
             await one<{ n: number }>(
@@ -1972,6 +1983,7 @@ export class Platform {
             )
           )?.n ?? 0,
       };
+    }
     if (method === "POST" && path === "/me/withdrawal") {
       const data = z
         .object({
@@ -1980,6 +1992,7 @@ export class Platform {
           // The count the screen showed. When given it must still be true, so a game added in
           // another tab is never deleted without being counted on the confirmation screen.
           gamesToDelete: z.number().int().nonnegative().optional(),
+          studios: withdrawalStudios.optional(),
         })
         .strict()
         .parse(body);
@@ -2004,8 +2017,8 @@ export class Platform {
         [data.receiptId, a.id],
       );
       ensure(receipt, 409, "WITHDRAWAL_RECEIPT_REQUIRED");
-      // DEC-0272 2-3: every game of the member, public, unpublished or operator-stopped, is deleted
-      // with the withdrawal. Nothing blocks it any more.
+      await withdrawFromStudios(db, a.id, data.studios);
+      // DEC-0272 2-3: the withdrawal deletes every personal game regardless of publication status.
       const games = await withdrawalGames(db, a.id);
       ensure(
         data.gamesToDelete === undefined || data.gamesToDelete === games.length,

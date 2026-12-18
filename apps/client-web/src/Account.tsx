@@ -179,17 +179,19 @@ export function Account({
   } | null>(null);
   const [receiptSaved, setReceiptSaved] = useState(false);
   const [notice, setNotice] = useState("");
-  // DEC-0272 4: the confirmation shows how many games the withdrawal deletes. Read again after
-  // every action, so a game added or deleted meanwhile changes the count before confirming.
-  const [gamesToDelete, setGamesToDelete] = useState<number | null>(null);
+  // The final request must describe the same games and studios the member saw.
+  const [withdrawal, setWithdrawal] = useState<WithdrawalPreview | null>(null);
+  const gamesToDelete = withdrawal?.gamesToDelete ?? null;
+  const transferRequired = withdrawal?.studios?.some(team => team.effect === "transfer") ?? false;
   const userId = user?.id;
   useEffect(() => {
-    setGamesToDelete(null);
+    setWithdrawal(null);
+    setWithdrawConfirmed(false);
     if (!userId) return;
     let active = true;
-    void api<WithdrawalPreview>("/me/withdrawal")
+    void api<WithdrawalPreview>(`/me/withdrawal?expectedUserId=${encodeURIComponent(userId)}`)
       .then((preview) => {
-        if (active) setGamesToDelete(preview.gamesToDelete);
+        if (active) setWithdrawal(preview);
       })
       .catch((e) => {
         if (active) setNotice(errorMessage(e));
@@ -389,7 +391,7 @@ export function Account({
             </p>
             <div className="withdrawal-games">
               {gamesToDelete === null ? (
-                <p>함께 삭제될 게임을 확인하고 있습니다.</p>
+                <p>함께 삭제될 게임과 스튜디오 소속을 확인하고 있습니다.</p>
               ) : gamesToDelete > 0 ? (
                 <>
                   <p>
@@ -405,6 +407,21 @@ export function Account({
                 <p>올린 게임이 없어 함께 삭제될 게임은 없습니다.</p>
               )}
             </div>
+            {withdrawal?.studios && (
+              <section className="withdrawal-studios" aria-label="탈퇴할 때 내 스튜디오에 생기는 변화">
+                <h3>내 스튜디오</h3>
+                <ul>
+                  {withdrawal.studios.map(team => (
+                    <li key={team.id}>
+                      <strong>{team.name}</strong>{" · "}
+                      {team.effect === "end" ? "마지막 구성원이므로 팀 활동도 종료됩니다."
+                        : team.effect === "transfer" ? "다른 구성원에게 관리자 권한을 넘겨야 탈퇴할 수 있습니다."
+                        : "내 소속만 종료되고 팀은 유지됩니다."}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <p>
               게임 파일 정리와 외부 앱 서버의 데이터 삭제는 탈퇴 뒤 따로
               진행됩니다. 탈퇴 후 응답을 받지 못하더라도 처리 상태를 확인할 수
@@ -412,7 +429,7 @@ export function Account({
             </p>
             {!withdrawReceipt ? (
               <button
-                disabled={busy}
+                disabled={busy || transferRequired}
                 onClick={() => {
                   void run(async () => {
                     setWithdrawReceipt(
@@ -476,7 +493,7 @@ export function Account({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!withdrawReceipt || !receiptSaved || gamesToDelete === null)
+                if (!withdrawReceipt || !receiptSaved || gamesToDelete === null || transferRequired)
                   return;
                 void run(async () => {
                   const result = await api<{ status: string }>(
@@ -486,6 +503,7 @@ export function Account({
                       confirmed: withdrawConfirmed,
                       receiptId: withdrawReceipt.receiptId,
                       gamesToDelete,
+                      studios: withdrawal?.studios,
                     },
                   );
                   if (result.status === "withdrawn")
@@ -511,6 +529,7 @@ export function Account({
                   !withdrawConfirmed ||
                   !withdrawReceipt ||
                   !receiptSaved ||
+                  transferRequired ||
                   gamesToDelete === null
                 }
               >
