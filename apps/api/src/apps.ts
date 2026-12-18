@@ -205,7 +205,7 @@ export async function store(
   }));
 }
 /** A game the public may see: a published, not stopped, not closed, not deleted member game with a released version. */
-const PUBLIC_GAME_SQL = `(a.app_type='developer' AND a.published AND a.availability='allowed' AND a.closure<>'closed' AND a.deleted_at IS NULL AND ${RELEASED_VERSION_SQL})`;
+export const PUBLIC_GAME_SQL = `(a.app_type='developer' AND a.published AND a.availability='allowed' AND a.closure<>'closed' AND a.deleted_at IS NULL AND ${RELEASED_VERSION_SQL})`;
 const GAME_UNAVAILABLE = "이용할 수 없는 게임입니다.";
 /** Whether the public list and page show this game now; checked again when an operator unstops it (DEC-0254 5). */
 export async function isPublicGame(db: PoolClient, id: string): Promise<boolean> {
@@ -281,7 +281,7 @@ function publicSummary(row: PublicGameRow): PublicGameSummary {
   };
 }
 /**
- * Public game list (DEC-0234, DEC-0269): searched by game name only, newest publication first,
+ * Public games (DEC-0380): search only the current public version's title and description, newest first,
  * no category or sort option. Stopped, unpublished and closed games never appear (DEC-0254).
  */
 export async function publicGames(
@@ -290,7 +290,8 @@ export async function publicGames(
 ): Promise<PublicGameSummary[]> {
   const rows = await db.query<PublicGameRow>(
     `SELECT ${PUBLIC_GAME_COLUMNS}
-     WHERE ${PUBLIC_GAME_SQL} AND ($1='' OR strpos(lower(v.manifest->>'name'),lower($1))>0)
+     WHERE ${PUBLIC_GAME_SQL} AND ($1='' OR strpos(lower(v.manifest->>'name'),lower($1))>0
+       OR strpos(lower(v.manifest->>'description'),lower($1))>0)
      ORDER BY a.published_at DESC NULLS LAST,a.id LIMIT 200`,
     [q.trim().slice(0, 100)],
   );

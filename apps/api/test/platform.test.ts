@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes,createHash } from 'node:crypto';
+import { randomBytes,randomUUID,createHash } from 'node:crypto';
 import { readFile,mkdtemp,rm,readdir,writeFile,mkdir,rename,rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -303,7 +303,7 @@ test('PostgreSQL + 실제 HTTP 정책 및 실패 경계 (실제 OAuth 네트워�
       assert.deepEqual(settingAudit.map(row=>[row.actor_id,row.detail.enabled,row.detail.previous]),[[ownerUser.id,false,true],[ownerUser.id,true,false]]);
       await alice.ok(`/developer/apps/${game.id}/closure-requests`,'POST',{});await owner.ok(`/operator/apps/${game.id}/closure-confirmations`,'POST',{reason:'검수 꺼짐 시험 정리'});
     });
-    await t.test('공개 게임 목록·소개: 비회원 열람·이름 검색·최근 공개순·공개 필드만·이용할 수 없는 게임은 한 가지 답 (DEC-0234·0269·0254)',async()=>{
+    await t.test('공개 게임 목록·소개: 비회원 열람·이름·소개 검색·최근 공개순·공개 필드만·이용할 수 없는 게임은 한 가지 답 (DEC-0234·0380·0254)',async()=>{
       // Fixtures: two member games published one after the other while review is off.
       const make=async(name:string):Promise<{id:string;version:string}>=>{
         const game=await alice.ok<{id:string}>('/developer/apps','POST',{name});
@@ -333,19 +333,49 @@ test('PostgreSQL + 실제 HTTP 정책 및 실패 경계 (실제 OAuth 네트워�
       assert.equal((await guest.ok<{creatorName:string}>(`/games/${older.id}`)).creatorName,'새 이름 공방');
       await alice.ok('/me/creator-name','PUT',{creatorName:'앨리스'});
       assert.equal(page.name,'목록 시험 가');assert.equal(page.version,'1');assert.equal(page.description,'설명 속 낱말 zzdesc');
-      // 2) Name search only: a word that is only in the description finds nothing.
-      assert.deepEqual(await listed('시험 가'),[older.id]);assert.deepEqual(await listed('목록 시험'),[newer.id,older.id]);assert.deepEqual(await listed('zzdesc'),[]);
+      // Only the public version's name and description, never the creator name or unpublished files.
+      assert.deepEqual(await listed('시험 가'),[older.id]);assert.deepEqual(await listed('목록 시험'),[newer.id,older.id]);
+      assert.deepEqual(await listed('ZZDESC'),[newer.id,older.id]);
+      assert.deepEqual(await listed('앨리스'),[]);assert.deepEqual(await listed('%'),[]);
+      const project = await alice.ok<{id:string}>('/me/projects','POST',{owner:'personal',name:'첫 번째 방',kind:'game',requestId:randomUUID()});
+      const path='/me/projects/'+project.id;
+      const other = await bob.ok<{id:string}>('/me/projects','POST',{owner:'personal',name:'두 번째 방',kind:'game',requestId:randomUUID()});
+      const draft = {content:'두 사람이 푸는 퍼즐',published:false,revision:0};
+      await alice.ok(path+'/intro','PUT',draft);
+      const search=async(q:string)=>guest.ok<Array<{id:string;game:{id:string;name:string}|null}>>('/projects?'+new URLSearchParams({q}));
+      assert.deepEqual(await search('두 사람'),[]);
+      assert.equal((await bob.call('/me/projects/'+other.id+'/game','PUT',{gameId:older.id,revision:0})).status,409);
+      assert.equal((await guest.call(path+'/game','PUT',{gameId:older.id,revision:0})).status,401);
+      await alice.ok(path+'/game','PUT',{gameId:older.id,revision:0});
+      assert.equal((await alice.call(path+'/game','PUT',{gameId:null,revision:0})).status,409);
+      await alice.ok(path+'/intro','PUT',{...draft,published:true,revision:1});
+      const gameLink=async()=> (await guest.ok<{game:{id:string;name:string}|null}>('/projects/'+project.id+'/intro')).game;
+      const hits=await search('두 사람');
+      assert.equal(hits.length,1);assert.equal(hits[0]?.id,project.id);
+      assert.deepEqual(Object.keys(hits[0]!).sort(),['content','ended','game','id','kind','name','studioName']);
+      assert.deepEqual(hits[0]?.game,{id:older.id,name:'목록 시험 가'});
+      assert.deepEqual(await gameLink(),hits[0]?.game);
       // 3) A new version keeps the publication time; publishing again after a stop moves the game to the top.
       const second=await upload(alice,older.id,{...gameInput(),name:'목록 시험 가'});assert.ok(await workOnce(db,cfg));
       await alice.ok(`/developer/apps/${older.id}/releases`,'POST',{versionId:second.id,revision:await revision(older.id)});
       assert.deepEqual(await listed(),[newer.id,older.id]);assert.equal((await guest.ok<Summary>(`/games/${older.id}`)).version,'2');
+      assert.deepEqual(await listed('zzdesc'),[newer.id]);
       await alice.ok(`/developer/apps/${older.id}/publication`,'PUT',{published:false,revision:await revision(older.id)});
       assert.deepEqual(await listed(),[newer.id]);assert.deepEqual(await unavailableBody(older.id),hidden);
+      assert.equal(await gameLink(),null);assert.equal((await search('두 사람'))[0]?.game,null);
+      assert.equal((await alice.call(path+'/game','PUT',{gameId:older.id,revision:1})).status,409);
       await alice.ok(`/developer/apps/${older.id}/publication`,'PUT',{published:true,revision:await revision(older.id)});
       assert.deepEqual(await listed(),[older.id,newer.id]);
+      assert.equal((await gameLink())?.id,older.id);
+      await alice.ok(path+'/game','PUT',{gameId:newer.id,revision:1});
       // 4) Operator stop, missing, malformed and closed games all get the same answer and stay out of the list.
       await owner.ok(`/operator/apps/${newer.id}/availability`,'PUT',{status:'stopped',reason:'목록 숨김 확인',revision:await revision(newer.id)});
       assert.deepEqual(await listed(),[older.id]);assert.deepEqual(await listed('목록 시험 나'),[]);
+      assert.equal(await gameLink(),null);
+      await alice.ok(path+'/game','PUT',{gameId:null,revision:2});
+      await alice.ok(path+'/intro','PUT',{...draft,revision:2});
+      assert.deepEqual(await search('두 사람'),[]);
+      assert.equal((await guest.call('/projects/'+project.id+'/intro')).status,404);
       for(const id of [newer.id,'00000000-0000-4000-8000-000000000000','not-a-game'])assert.deepEqual(await unavailableBody(id),hidden);
       // 5) Reading the page grants nothing: a non-member cannot start a play.
       assert.equal((await guest.call('/app-sessions','POST',{appId:older.id})).status,401);
@@ -757,7 +787,9 @@ test('PostgreSQL + 실제 HTTP 정책 및 실패 경계 (실제 OAuth 네트워�
       const receipt=await bob.ok<{receiptId:string;lookupSecret:string}>('/me/withdrawal/prepare','POST',{});lookupSecret=receipt.lookupSecret;
       assert.equal((await guest.ok<{platformStatus:string}>('/withdrawal-status','GET',undefined,{Authorization:`Bearer ${lookupSecret}`})).platformStatus,'not_requested');
       // Deliberately discard the final response body: the lookup credential was safely obtained before withdrawal.
-      const finalResponse=await fetch(base+'/me/withdrawal',{method:'POST',headers:{cookie:bob.cookie,'x-csrf-token':bob.csrf,'content-type':'application/json'},body:JSON.stringify({confirmed:true,receiptId:receipt.receiptId})});assert.equal(finalResponse.status,200);await finalResponse.body?.cancel();
+      const preview = await bob.ok<{personalProjects: number}>('/me/withdrawal');
+      assert.equal(preview.personalProjects,1);
+      const finalResponse=await fetch(base+'/me/withdrawal',{method:'POST',headers:{cookie:bob.cookie,'x-csrf-token':bob.csrf,'content-type':'application/json'},body:JSON.stringify({confirmed:true,personalProjects:preview.personalProjects,receiptId:receipt.receiptId})});assert.equal(finalResponse.status,200);await finalResponse.body?.cancel();
       assert.equal((await bob.call('/me')).status,401);assert.equal((await guest.call('/me','GET',undefined,{Authorization:`Bearer ${lookupSecret}`})).status,401);
       await workOnce(db,cfg);const status=await guest.ok<{platformStatus:string;external:unknown[]}>('/withdrawal-status','GET',undefined,{Authorization:`Bearer ${lookupSecret}`});assert.equal(status.platformStatus,'completed');assert.equal(status.external.length,1);
       const requests=await alice.ok<Array<{id:string;appUserId:string}>>('/developer/deletion-requests');assert.equal(requests[0]!.appUserId,externalSession.appUserId);
@@ -773,7 +805,9 @@ test('PostgreSQL + 실제 HTTP 정책 및 실패 경계 (실제 OAuth 네트워�
       await alice.ok(`/developer/apps/${extra.id}/closure-requests`,'POST',{});await owner.ok(`/operator/apps/${extra.id}/closure-confirmations`,'POST',{reason:'소유자 요청 확인'});
       await alice.ok(`/developer/apps/${external.id}/closure-requests`,'POST',{});await owner.ok(`/operator/apps/${external.id}/closure-confirmations`,'POST',{reason:'소유자 요청 확인'});
       await alice.ok(`/developer/apps/${memo.id}/closure-requests`,'POST',{});await owner.ok(`/operator/apps/${memo.id}/closure-confirmations`,'POST',{reason:'소유자 요청 확인'});
-      const receipt=await alice.ok<{receiptId:string;lookupSecret:string}>('/me/withdrawal/prepare','POST',{});const result=await alice.ok<{status:string;lookupSecret?:string;deletedGames:number}>('/me/withdrawal','POST',{confirmed:true,receiptId:receipt.receiptId});assert.equal(result.status,'withdrawn');assert.equal(result.lookupSecret,undefined);
+      const preview = await alice.ok<{personalProjects: number}>('/me/withdrawal');
+      assert.equal(preview.personalProjects,1);
+      const receipt=await alice.ok<{receiptId:string;lookupSecret:string}>('/me/withdrawal/prepare','POST',{});const result=await alice.ok<{status:string;lookupSecret?:string;deletedGames:number}>('/me/withdrawal','POST',{confirmed:true,personalProjects:preview.personalProjects,receiptId:receipt.receiptId});assert.equal(result.status,'withdrawn');assert.equal(result.lookupSecret,undefined);
       // DEC-0272 2: games closed under the old rule are deleted with the withdrawal as well.
       assert.ok(result.deletedGames>0);assert.equal((await db.pool.query('SELECT count(*)::int AS n FROM apps WHERE owner_id=$1 AND deleted_at IS NULL',[aliceUser.id])).rows[0]?.n,0);
       const deletionIds=(await db.pool.query<{app_user_id:string}>('SELECT d.app_user_id FROM deletion_requests d JOIN withdrawals w ON w.id=d.withdrawal_id WHERE w.user_id=$1 AND d.app_id=$2',[aliceUser.id,external.id])).rows.map(r=>r.app_user_id).sort();assert.deepEqual(deletionIds,[externalLiveUserId,externalPreviewUserId].sort());

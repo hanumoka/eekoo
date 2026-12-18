@@ -4,10 +4,11 @@ import { z } from "zod";
 import {
   newProjectSchema, projectApplicationSchema, projectPageSchema, projectSections,
   type MyProjects, type ProjectAccess, type ProjectDetail, type ProjectPage, type ProjectPublication,
-  type ProjectSection, type ProjectSummary,
+  type ProjectSection, type ProjectSummary, type ProjectGame, type ProjectGameLink, type ProjectSearchItem,
 } from "@zm/platform-contracts";
 import { ensure, hash, idSchema } from "./common.js";
 import { audit, one } from "./db.js";
+import { PUBLIC_GAME_SQL } from "./apps.js";
 
 // Called inside the platform transaction. Only a published page can grant an outsider
 // access to a join action. No page text, applicant or account details in this query.
@@ -87,7 +88,8 @@ async function detail(db: PoolClient, userId: string, id: string): Promise<Proje
     `SELECT u.profile_name AS name,a.message FROM project_applications a
      JOIN users u ON u.id=a.user_id WHERE a.project_id=$1 ORDER BY a.created_at DESC`, [id]);
   const bySection = Object.fromEntries(pages.rows.map(({ section, ...page }) => [section, page]));
-  return { userId, ...project, pages: bySection as Record<ProjectSection, ProjectPage>, applications: applications.rows };
+  const gameLink = project.kind === "game" && !project.studio ? await gameOptions(db, id, userId) : undefined;
+  return { userId, ...project, pages: bySection as Record<ProjectSection, ProjectPage>, applications: applications.rows, gameLink };
 }
 const dbPages = "SELECT section,content,published,revision FROM project_pages WHERE project_id=$1";
 
@@ -104,18 +106,66 @@ async function savePage(db: PoolClient, userId: string, id: string, section: Pro
   return saved;
 }
 
+// Search and shared URLs use the same publication conditions. Game availability is independent.
+const publicFields = `p.id,p.name,p.kind,s.name AS "studioName",s.ended_at IS NOT NULL AS ended,page.content,
+  CASE WHEN page.section='intro' AND ${PUBLIC_GAME_SQL}
+    THEN json_build_object('id',a.id,'name',v.manifest->>'name') END AS game`;
+const publicSource = `FROM projects p
+  JOIN project_pages page ON page.project_id=p.id
+  LEFT JOIN studios s ON s.id=p.studio_id LEFT JOIN users u ON u.id=p.owner_id
+  LEFT JOIN apps a ON a.id=p.game_id AND a.owner_id=p.owner_id
+  LEFT JOIN versions v ON v.id=a.current_version_id
+  WHERE page.published AND u.status IS DISTINCT FROM 'withdrawn'
+    AND (s.ended_at IS NULL OR page.section='intro')`;
+
+export async function searchProjects(db: PoolClient, section: ProjectSection, q: string): Promise<ProjectSearchItem[]> {
+  const results = await db.query<ProjectSearchItem>(
+    `SELECT ${publicFields} ${publicSource}
+       AND page.section=$1 AND ($2='' OR strpos(lower(page.content),lower($2))>0
+         OR (page.section='intro' AND strpos(lower(p.name),lower($2))>0))
+     ORDER BY p.created_at DESC,p.id LIMIT 200`,
+    [section, q.trim().slice(0, 100)]);
+  return results.rows;
+}
+
 export async function publicProjectPage(db: PoolClient, id: string, section: ProjectSection): Promise<ProjectPublication> {
-  const page = await one<ProjectPublication>(db, `SELECT p.id,p.name,p.kind,s.name AS "studioName",
-      s.ended_at IS NOT NULL AS ended, page.section,page.content,page.revision,
-      (other.published AND s.ended_at IS NULL) AS linked
-    FROM projects p
-      JOIN project_pages page ON page.project_id=p.id AND page.section=$2
-      JOIN project_pages other ON other.project_id=p.id AND other.section<>page.section
-      LEFT JOIN studios s ON p.studio_id=s.id LEFT JOIN users u ON p.owner_id=u.id
-    WHERE p.id=$1 AND page.published AND u.status IS DISTINCT FROM 'withdrawn'
-      AND (s.ended_at IS NULL OR page.section='intro')`, [id, section]);
+  const page = await one<ProjectPublication>(db, `SELECT ${publicFields},page.section,page.revision,
+      (s.ended_at IS NULL AND EXISTS (SELECT 1 FROM project_pages other WHERE other.project_id=p.id
+        AND other.section<>page.section AND other.published)) AS linked
+    ${publicSource} AND p.id=$1 AND page.section=$2`, [id, section]);
   ensure(page, 404, "PAGE_NOT_PUBLIC", "지금 볼 수 없는 글입니다.");
   return page;
+}
+
+// Personal projects can point to one of the owner's published games. Linking never transfers ownership.
+const availableGames = `FROM apps a JOIN versions v ON v.id=a.current_version_id
+  WHERE a.owner_id=$1 AND ${PUBLIC_GAME_SQL}
+    AND NOT EXISTS (SELECT 1 FROM projects taken WHERE taken.game_id=a.id AND taken.id<>$2)`;
+
+async function gameOptions(db: PoolClient, id: string, userId: string): Promise<ProjectGameLink> {
+  const link = await one<Pick<ProjectGameLink, "gameId" | "revision">>(db,
+    'SELECT game_id AS "gameId",game_revision AS revision FROM projects WHERE id=$1 AND owner_id=$2', [id, userId]);
+  ensure(link, 404, "PROJECT_NOT_FOUND");
+  const choices = await db.query<ProjectGame>(`SELECT a.id,v.manifest->>'name' AS name ${availableGames}
+    ORDER BY a.published_at DESC NULLS LAST,a.id`, [userId, id]);
+  return { ...link, choices: choices.rows };
+}
+
+async function linkGame(db: PoolClient, userId: string, id: string, body: unknown) {
+  const { gameId, revision } = z.object({ gameId: idSchema.nullable(), revision: z.number().int().nonnegative() }).strict().parse(body);
+  const project = await current(db, userId, id);
+  ensure(project.canManage && !project.studio && project.kind === "game", 403,
+    "PERSONAL_GAME_REQUIRED", "본인의 개인 게임 프로젝트에서만 연결할 수 있습니다.");
+  if (gameId) {
+    const game = await one(db, `SELECT a.id ${availableGames} AND a.id=$3`, [userId, id, gameId]);
+    ensure(game, 409, "GAME_LINK_UNAVAILABLE", "연결할 수 있는 공개 게임을 다시 선택해 주세요.");
+  }
+  const saved = await one(db, `UPDATE projects SET game_id=$1,game_revision=game_revision+1
+    WHERE id=$2 AND owner_id=$3 AND game_revision=$4 RETURNING game_id AS "gameId",game_revision AS revision`,
+    [gameId, id, userId, revision]);
+  ensure(saved, 409, "REVISION_CONFLICT");
+  await audit(db, userId, "project.game.changed", id, { gameId });
+  return saved;
 }
 
 function canJoin(p: ProjectSummary): boolean {
@@ -158,6 +208,7 @@ export async function projectRequest(db: PoolClient, userId: string, method: str
     const id = idSchema.parse(route[0]);
     if (route.length === 1 && method === "GET") return detail(db, userId, id);
     if (route.length === 2) {
+      if (method === "PUT" && route[1] === "game") return linkGame(db, userId, id, body);
       if (method === "PUT") return savePage(db, userId, id, z.enum(projectSections).parse(route[1]), body);
       if (method === "POST" && route[1] === "join") return join(db, userId, id, body);
       if (method === "POST" && route[1] === "applications") return apply(db, userId, id, body);

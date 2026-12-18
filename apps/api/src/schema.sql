@@ -313,3 +313,8 @@ BEGIN
 END $$;
 CREATE OR REPLACE TRIGGER studio_project_enrolment AFTER INSERT ON studio_members
 FOR EACH ROW EXECUTE FUNCTION join_automatic_projects();
+
+-- An optional existing personal game. Never infer a relationship from names.
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS game_id uuid REFERENCES apps(id) ON DELETE SET NULL;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS game_revision integer NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX IF NOT EXISTS projects_game ON projects(game_id) WHERE game_id IS NOT NULL;

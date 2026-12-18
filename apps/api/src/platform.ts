@@ -37,7 +37,7 @@ import { operatorGames, operatorMembers } from "./operator.js";
 import {
   createStudio, myStudios, renameStudio, studioEffects, withdrawalStudios, withdrawFromStudios,
 } from "./studios.js";
-import { personalProjectCount, projectRequest, publicProjectPage, withdrawFromProjects } from "./projects.js";
+import { personalProjectCount, projectRequest, publicProjectPage, searchProjects, withdrawFromProjects } from "./projects.js";
 import {
   checkImage,
   gameImagePath,
@@ -890,6 +890,8 @@ export class Platform {
       ensure(app, 404, "APP_NOT_FOUND");
       return app;
     }
+    if (method === "GET" && path === "/projects")
+      return searchProjects(db, z.enum(projectSections).parse(req.query.section ?? "intro"), String(req.query.q ?? ""));
     if (method === "GET" && segments[0] === "projects" && segments.length === 3)
       return publicProjectPage(db, at(1), z.enum(projectSections).parse(segments[2]));
     // DEC-0234: the public game list and game page need no login and return public fields only.

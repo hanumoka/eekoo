@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { PublicGameView, UserView } from "@zm/platform-contracts";
 import { api, ApiError, errorMessage } from "@zm/api-client";
 import { Link, navigate, paths } from "@zm/ui/router";
+import { GameCover } from "./GameCover";
 /** Shown for missing, unpublished, stopped and deleted games alike (zm-docs DEC-0254). */
 export function GameUnavailable(): React.JSX.Element {
   return (
@@ -52,7 +53,7 @@ export function GamePage({
       {game.coverUrl ? (
         <img className="game-hero" src={game.coverUrl} alt={`${game.name} 대표 이미지`} decoding="async" />
       ) : (
-        <div className="game-hero" aria-hidden="true">{game.name.slice(0, 1)}</div>
+          <GameCover className="game-hero" />
       )}
       <div className="game-summary">
         <h1 id="game-title">{game.name}</h1>

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { IconCheck, IconLink } from "@tabler/icons-react";
+import { IconCheck, IconDeviceGamepad2, IconLink } from "@tabler/icons-react";
 import { api } from "@zm/api-client";
 import {
   projectApplicationSchema, projectPageSchema, projectSections, type ProjectAccess, type ProjectDetail,
@@ -53,7 +53,7 @@ function Editor({ id, section, page, run, busy }: Controls & { id: string; secti
       onChange={e => edit({ ...value, content: e.target.value })} />
     <label className="pr-check"><input type="checkbox" disabled={busy} checked={value.published}
       onChange={e => edit({ ...value, published: e.target.checked })} />{name} 공개</label>
-    <p>{value.published ? "저장하면 링크를 아는 누구나 읽을 수 있습니다." : "저장하면 프로젝트를 관리하는 사람만 읽을 수 있습니다."}</p>
+    <p>{value.published ? "저장하면 누구나 검색하고 읽을 수 있습니다." : "저장하면 프로젝트를 관리하는 사람만 읽을 수 있습니다."}</p>
     {!parsed.success && <p role="alert">{parsed.error.issues[0]?.message}</p>}
     {stale && <div role="alert">다른 사람이 먼저 수정했습니다. 작성한 내용을 복사한 뒤 새 글을 확인하세요.
       <button type="button" onClick={() => edit(null)}>최신 글 불러오기</button></div>}
@@ -85,6 +85,10 @@ export function Publication({ page, kind, access, fallback, busy, run }: Control
       <div className="pr-title"><h2>{titles[page.section]}</h2>
         {page.linked && <Link to={paths.publication(page.id, other)}>{titles[other]} 보기</Link>}</div>
       <div className="pr-body">{page.content}</div>
+      {page.game && <div className="pr-output">
+        <IconDeviceGamepad2 aria-hidden="true" /><strong>{page.game.name}</strong>
+        <Link className="button primary" to={paths.game(page.game.id)}>게임 보기</Link>
+      </div>}
     </section>
     {!page.ended && (!access ? fallback : <>
       <div className="pr-actions">

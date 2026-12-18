@@ -1,65 +1,132 @@
-import { useEffect, useState } from "react";
-import type { PublicGameSummary } from "@zm/platform-contracts";
+import { useEffect, useRef, useState } from "react";
+import { IconArrowUpRight, IconDeviceGamepad2, IconSearch, IconUsers, IconX } from "@tabler/icons-react";
+import type { ProjectSearchItem, ProjectSection, PublicGameSummary } from "@zm/platform-contracts";
 import { api, errorMessage } from "@zm/api-client";
-import { Empty } from "@zm/ui/components";
-import { Link, paths } from "@zm/ui/router";
-/**
- * First screen: public games, newest publication first, searched by name only
- * (zm-docs DEC-0234, DEC-0269). No category, genre or sort menu.
- */
+import { Link, navigate, paths } from "@zm/ui/router";
+import { GameCover } from "./GameCover";
+import { icons, kinds } from "./project-kinds";
+import desk from "./studio-desk.svg";
+import "./Discovery.css";
+
+interface Results { projects: ProjectSearchItem[]; games: PublicGameSummary[] }
+const purposes = [
+  { section: "intro", title: "즐기고 써 보기", Icon: IconDeviceGamepad2 },
+  { section: "recruit", title: "동료를 만나 함께 만들기", Icon: IconUsers },
+] as const;
+
+function searchUrl(section: ProjectSection, q: string) {
+  const params = new URLSearchParams();
+  if (section === "recruit") params.set("section", section);
+  if (q) params.set("q", q);
+  return params.size ? "/?" + params.toString() : paths.list();
+}
+
+// Use one result per purpose and query. Don't show stale hits while the next request is pending.
 export function GameList({ revision }: { revision: number }): React.JSX.Element {
-  const [q, setQ] = useState("");
-  const [games, setGames] = useState<PublicGameSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const params = new URLSearchParams(location.search);
+  const recruit = params.get("section") === "recruit";
+  const section = recruit ? "recruit" : "intro";
+  const input = useRef<HTMLInputElement>(null);
+  const text = (params.get("q") ?? "").slice(0, 100);
+  const q = text.trim();
+  const [retry, setRetry] = useState(0);
+  const key = JSON.stringify([section, q, revision, retry]);
+  const [response, setResponse] = useState<{ key: string; data?: Results; error?: string }>();
   useEffect(() => {
-    let active = true;
-    setLoading(true);
+    let current = true;
+    setResponse(undefined);
     const timer = setTimeout(() => {
-      void api<PublicGameSummary[]>(`/games?${new URLSearchParams({ q: q.trim() })}`)
-        .then(result => { if (active) { setGames(result); setLoadError(""); } })
-        .catch(e => { if (active) setLoadError(errorMessage(e)); })
-        .finally(() => { if (active) setLoading(false); });
+      const projects = api<ProjectSearchItem[]>("/projects?" + new URLSearchParams({ section, q }));
+      const games = recruit ? Promise.resolve([]) : api<PublicGameSummary[]>("/games?" + new URLSearchParams({ q }));
+      void Promise.all([projects, games]).then(([projects, games]) => {
+        if (current) setResponse({ key, data: { projects, games } });
+      }).catch(e => { if (current) setResponse({ key, error: errorMessage(e) }); });
     }, 180);
-    return (): void => { active = false; clearTimeout(timer); };
-  }, [q, revision]);
-  return (
-    <>
-      <div className="community-title">
-        <h1>게임</h1>
-        <p>최근에 공개된 게임부터 보여 줍니다. 모든 게임은 무료입니다.</p>
+    return () => { current = false; clearTimeout(timer); };
+  }, [key, q, section, recruit]);
+  const result = response?.key === key ? response : null;
+  const change = (value: string) => navigate(searchUrl(section, value), true);
+  const clear = () => { change(""); input.current?.focus(); };
+  return <div className="discover">
+    <h1>{recruit ? "함께할 프로젝트 찾기" : "프로젝트와 게임 찾기"}</h1>
+    <nav aria-label="검색 목적">
+      {purposes.map(({ section: value, title, Icon }) =>
+        <Link key={value} to={searchUrl(value, text)} ariaCurrent={section === value}>
+          <Icon aria-hidden="true" />{title}
+        </Link>)}
+    </nav>
+    <form role="search" onSubmit={e => e.preventDefault()}>
+      <IconSearch aria-hidden="true" />
+      <input ref={input} type="search" aria-label={recruit ? "모집 글 검색" : "프로젝트 소개와 게임 검색"}
+        placeholder={recruit ? "함께할 일로 찾기" : "이름이나 소개 글로 찾기"}
+        maxLength={100} value={text} onChange={e => change(e.target.value)} />
+      {text && <button type="button" onClick={clear} aria-label="검색어 지우기"><IconX size={19} /></button>}
+    </form>
+    {!result ? <p role="status">찾는 중입니다…</p>
+      : result.data ? <Matches {...result.data} section={section} q={q} clear={clear} />
+      : <div role="alert"><p>{result.error}</p><button onClick={() => setRetry(retry + 1)}>다시 시도</button></div>}
+  </div>;
+}
+
+function Excerpt({ text, q }: { text: string; q: string }) {
+  const pos = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  if (pos < 0) return <p>{text}</p>;
+  // Keep the matching phrase visible even when the author wrote a long introduction.
+  const before = Array.from(text.slice(0, pos));
+  return <p>{before.length > 20 && "…"}{before.slice(-20).join("")}
+    <mark>{text.slice(pos, pos + q.length)}</mark>{text.slice(pos + q.length)}</p>;
+}
+
+function Matches({ projects, games, section, q, clear }: Results & { section: ProjectSection; q: string; clear: () => void }) {
+  const recruit = section === "recruit";
+  const label = recruit ? "모집 중인 글" : "프로젝트 소개";
+  if (!projects.length && !games.length) return <div className="discover-empty">
+    {!q && <img alt="" width="224" height="112" src={desk} />}
+    <h2 role="status">{q ? (recruit ? "조건에 맞는 모집 글이 없습니다." : "조건에 맞는 공개 소개나 게임이 없습니다.")
+      : (recruit ? "아직 모집 중인 글이 없습니다." : "아직 공개된 게임이 없습니다.")}</h2>
+    {q ? <button onClick={clear}>전체 보기</button> : <>
+      <p>{recruit ? "프로젝트에서 함께할 일을 적고 동료를 모집해 보세요." : "완성한 결과물이 없어도 프로젝트를 먼저 소개할 수 있어요."}</p>
+      <Link className="button" to={paths.projects()}>내 프로젝트로 이동</Link>
+    </>}
+  </div>;
+  return <>
+    <span role="status" className="sr-only">{label} {projects.length}건{!recruit && `, 공개 게임 ${games.length}건`}</span>
+    {(projects.length > 0 || recruit) && <section>
+      <div className="discover-heading">
+        <h2>{label} <span>{projects.length}</span></h2>
+        {recruit && <Link to={paths.projects()}>내 프로젝트에서 모집하기</Link>}
       </div>
-      <form className="game-search" role="search" onSubmit={e => e.preventDefault()}>
-        <label>
-          <span className="sr-only">게임 이름 검색</span>
-          <input type="search" placeholder="게임 이름으로 찾기" maxLength={100} value={q} onChange={e => setQ(e.target.value)} />
-        </label>
-      </form>
-      {loadError ? (
-        <p role="alert" className="error-text">{loadError}</p>
-      ) : loading && games.length === 0 ? (
-        <p role="status">게임을 불러오고 있습니다…</p>
-      ) : games.length === 0 ? (
-        <Empty>{q.trim() ? "이름이 맞는 공개 게임이 없습니다." : "아직 공개된 게임이 없습니다."}</Empty>
-      ) : (
-        <ul className="game-grid" aria-label="공개 게임 목록" aria-busy={loading}>
-          {games.map(game => (
-            <li key={game.id}>
-              <Link to={paths.game(game.id)} className="game-card">
-                {/* DEC-0268: the cover image, served from our API origin only while the game is public. */}
-                {game.coverUrl ? (
-                  <img className="game-thumb" src={game.coverUrl} alt="" loading="lazy" decoding="async" />
-                ) : (
-                  <span className="game-thumb" aria-hidden="true">{game.name.slice(0, 1)}</span>
-                )}
-                <strong className="game-card-name">{game.name}</strong>
-                {game.creatorName && <span className="game-card-creator">{game.creatorName}</span>}
-                <span className="game-card-meta">버전 {game.version} · <span className="free">무료</span></span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
+      <ul aria-label={label} className="discover-projects">
+        {projects.map(item => {
+          const Icon = icons[item.kind];
+          return <li key={item.id}>
+            <Link to={paths.publication(item.id, section)}>
+              <span className="discover-meta"><Icon size={19} aria-hidden="true" />{kinds[item.kind]}
+                {item.studioName && ` · ${item.studioName}`}{item.ended && " · 활동 종료"}
+                {item.game && <b>플레이 가능</b>}
+              </span>
+              <strong>{item.name}</strong>
+              <Excerpt text={item.content} q={q} />
+              <IconArrowUpRight className="discover-go" size={20} aria-hidden="true" />
+            </Link>
+          </li>;
+        })}
+      </ul>
+    </section>}
+    {!recruit && !games.length && !q && <p>아직 공개된 게임이 없습니다.</p>}
+    {games.length > 0 && <section>
+      <div className="discover-heading"><h2>공개 게임 <span>{games.length}</span></h2><span>최근 공개순</span></div>
+      <ul className="game-grid" aria-label="공개 게임 목록">
+        {games.map(game => <li key={game.id}>
+          <Link to={paths.game(game.id)} className="game-card">
+            {game.coverUrl ? <img className="game-thumb" src={game.coverUrl} alt="" loading="lazy" decoding="async" />
+              : <GameCover className="game-thumb" />}
+            <strong className="game-card-name">{game.name}</strong>
+            {game.creatorName && <span className="game-card-creator">{game.creatorName}</span>}
+            <span className="game-card-meta">버전 {game.version} · <span className="free">무료</span></span>
+          </Link>
+        </li>)}
+      </ul>
+    </section>}
+  </>;
 }

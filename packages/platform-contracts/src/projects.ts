@@ -54,6 +54,7 @@ export interface ProjectDetail extends ProjectSummary {
   userId: string;
   pages?: Record<ProjectSection, ProjectPage>;
   applications?: { name: string | null; message: string }[];
+  gameLink?: ProjectGameLink;
 }
 export interface ProjectPublication {
   id: string;
@@ -65,6 +66,7 @@ export interface ProjectPublication {
   content: string;
   revision: number;
   linked: boolean;
+  game: ProjectGame | null;
 }
 export interface ProjectAccess {
   userId: string;
@@ -73,3 +75,11 @@ export interface ProjectAccess {
   canJoin: boolean;
   applied: boolean;
 }
+
+export interface ProjectGame { id: string; name: string }
+export interface ProjectGameLink {
+  gameId: string | null;
+  revision: number;
+  choices: ProjectGame[];
+}
+export type ProjectSearchItem = Pick<ProjectPublication, "id" | "name" | "kind" | "studioName" | "ended" | "content" | "game">;

@@ -2,10 +2,7 @@ import type { ReactNode } from "react";
 import type { UserView } from "@zm/platform-contracts";
 import { Link, currentPath, paths, type Route } from "@zm/ui/router";
 import "@zm/design-system/community.css";
-/**
- * Page frame of the game community (zm-docs DEC-0279). Only the games area is open in the first
- * release, so the header has the 게임 tab alone (DEC-0270).
- */
+/** Public discovery and personal workspaces share navigation and authentication. */
 export function CommunityLayout({
   route,
   user,
@@ -23,16 +20,16 @@ export function CommunityLayout({
   notifications: ReactNode;
   children: ReactNode;
 }): React.JSX.Element {
-  const inGames = route.name === "list" || route.name === "game";
+  const browsing = route.name === "list" || route.name === "game" || route.name === "publication";
   const projects = route.name === "projects" || route.name === "new-project" || route.name === "project";
   return (
     <div className={projects || route.name === "publication" ? "community is-profile is-projects"
-      : route.name === "profile" ? "community is-profile" : "community"}>
+      : browsing ? "community is-profile is-browsing" : route.name === "profile" ? "community is-profile" : "community"}>
       <a className="skip-link" href="#community-main">본문으로 건너뛰기</a>
       <header className="community-header">
         <Link to={paths.list()} className="community-logo"><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />Eekoo</Link>
         <nav aria-label="영역">
-          <Link to={paths.list()} ariaCurrent={inGames}>게임</Link>
+          <Link to={paths.list()} ariaCurrent={browsing}>탐색</Link>
         </nav>
         <div className="community-account">
           <Link to={paths.preview()}><span className="preview-prefix">새 화면 </span>미리보기</Link>

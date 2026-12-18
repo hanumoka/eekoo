@@ -252,6 +252,13 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       const own = await alice.ok<ProjectDetail>(privatePath);
       assert.equal(own.applications?.[0]?.message, apply.message);
       assert.equal(own.participantCount, 1);
+      const search = async (q: string, section = 'intro') =>
+        guest.ok<{id:string}[]>('/projects?' + new URLSearchParams({ q, section }));
+      assert.deepEqual(await search('함께 그릴'), []);
+      assert.equal((await search('함께 그릴', 'recruit'))[0]?.id, p.id);
+      assert.deepEqual(await search('내부 메모'), []);
+      assert.deepEqual(await search('배경을 그리겠습니다.', 'recruit'), []);
+      assert.deepEqual(await search('배경을 그리겠습니다.'), []);
       assert.equal((await owner.call(privatePath)).status, 404);
       assert.equal((await owner.call(privatePath + '/join', 'POST', { via: 'recruit' })).status, 403);
       assert.equal((await alice.call(privatePath + '/intro', 'PUT', publish)).status, 409);
@@ -260,6 +267,8 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       await alice.ok(privatePath + '/recruit', 'PUT', { ...publish, revision: 1, published: false });
       assert.equal((await guest.ok(pub + '/intro')).linked, false);
       assert.equal((await guest.call(pub + '/recruit')).status, 404);
+      assert.deepEqual(await search('함께 그릴', 'recruit'), []);
+      assert.equal((await search('두 사람이'))[0]?.id, p.id);
       assert.equal((await owner.call(privatePath + '/applications', 'POST', apply)).status, 404);
 
       const studio = await alice.ok<StudioView>('/me/studios', 'POST', { name: '작업실', requestId: randomUUID() });
@@ -302,6 +311,7 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.equal((await withdraw(alice, { ...preview })).result.status, 200);
       assert.equal((await guest.call(pub + '/intro')).status, 404);
       assert.equal((await guest.call('/projects/' + first.id + '/recruit')).status, 404);
+      assert.deepEqual(await search('두 사람이'), []);
       assert.equal((await guest.ok('/projects/' + open.id + '/intro')).ended, true);
       assert.equal((await owner.call(teamPath)).status, 404);
       assert.equal((await db.pool.query('SELECT 1 FROM project_participants WHERE user_id=$1', [person.id])).rowCount, 0);

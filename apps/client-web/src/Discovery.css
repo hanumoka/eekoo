@@ -1,0 +1,89 @@
+.is-browsing { --soft: var(--z-panel); --danger: var(--z-bad); }
+.discover { display: grid; gap: 24px; }
+.discover :is(h1, h2, p, form, ul) { margin: 0; }
+.discover h1 { font-size: clamp(26px, 3vw, 36px); line-height: 1.3; letter-spacing: -.035em; }
+.discover h2 { font-size: 20px; letter-spacing: -.025em; }
+.discover svg { flex-shrink: 0; stroke-width: 1.65; }
+.discover nav { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--z-edge); }
+.is-browsing .discover nav a:not(.button) {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  color: var(--z-dim); font-weight: 700; font-size: 18px; line-height: 1.4;
+  min-height: 60px; padding: 10px; text-decoration: none; border-bottom: 3px solid transparent;
+}
+.is-browsing .discover nav a[aria-current]:not(.button) { color: var(--z-accent); border-color: currentColor; }
+.discover nav a:hover { background: var(--z-header); }
+.discover form {
+  display: flex; align-items: center; gap: 14px; padding: 0 8px 0 20px;
+  border: 1px solid var(--z-edge); border-radius: var(--z-radius);
+  color: var(--z-dim); background: var(--z-panel);
+}
+.discover form:focus-within { outline: 2px solid var(--z-accent); }
+.discover input[type="search"] {
+  padding: 0; color: var(--z-text); background: none; border: none; outline: none;
+  font-size: 17px; min-height: 58px; min-width: 0; flex: 1;
+}
+.discover input::placeholder { color: var(--z-dim); }
+.discover input::-webkit-search-cancel-button { display: none; }
+.is-browsing .discover form button { width: 44px; padding: 0; border-color: transparent; }
+.discover section { display: grid; gap: 16px; margin-top: 10px; }
+.discover-heading, .discover-meta { display: flex; gap: 8px; align-items: center; }
+.discover-heading { justify-content: space-between; flex-wrap: wrap; }
+.discover-heading h2 span { margin-left: 4px; color: var(--z-accent); }
+.discover-heading > span, .discover-meta, .discover p, .discover .game-card-creator { color: var(--z-dim); }
+.discover-heading a { display: inline-flex; align-items: center; min-height: 44px; }
+.discover-projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(306px, 100%), 1fr)); gap: 16px; list-style: none; padding: 0; }
+.discover-projects a {
+  display: block; position: relative; padding: 20px; text-decoration: none;
+  border-radius: var(--z-radius); background: var(--z-header); border: 1px solid var(--z-edge); height: 100%;
+}
+.discover-go { position: absolute; top: 20px; right: 20px; color: var(--z-dim); }
+.discover-meta { padding-right: 24px; flex-wrap: wrap; line-height: 1.5; font-size: 14px; }
+.discover-meta b, .is-browsing .free { color: var(--z-good); font-weight: 650; }
+.discover-meta svg { color: var(--z-accent); }
+.discover-projects strong { display: block; font-size: 20px; letter-spacing: -.02em; margin: 12px 0 4px; color: var(--z-text); }
+.discover-projects :is(p, strong) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.discover-projects p { -webkit-line-clamp: 3; }
+.discover mark { background: none; color: var(--z-accent); font-weight: 700; }
+.discover .game-grid { grid-template-columns: repeat(auto-fill, minmax(min(235px, 100%), 1fr)); gap: 16px; }
+.discover .game-card { padding: 0 0 16px; gap: 2px; border-radius: var(--z-radius); overflow: hidden; }
+.discover .game-card > :not(.game-thumb) { padding-inline: 16px; }
+.is-browsing .discover .game-card-name { color: var(--z-text); font-size: 18px; }
+.is-browsing :is(.game-thumb, .game-hero) { color: var(--z-accent); }
+.discover .game-card .game-thumb { object-fit: cover; width: 100%; border-radius: 0; margin-bottom: 10px; }
+.discover :is(.game-card, .discover-projects a):is(:hover, :focus-visible) { border-color: var(--z-accent); }
+.discover-empty { display: grid; gap: 8px; justify-items: center; text-align: center; padding-block: 40px; }
+.discover-empty img { margin-bottom: 14px; max-width: 100%; height: auto; }
+.discover-empty :is(.button, button) { margin-top: 12px; }
+.is-browsing .share input { background: var(--z-panel); color: var(--z-text); border-color: var(--z-edge); }
+.is-browsing .game-page .muted { color: var(--z-dim); }
+.pr-link form label { margin-top: 14px; font-size: 15px; }
+.pr-link select { max-width: 100%; }
+.pr-output { margin-top: 24px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 18px; border-top: 1px solid var(--z-edge); }
+.pr-output strong { flex: 1; min-width: 120px; }
+.pr-output svg { color: var(--z-accent); }
+@media (max-width: 600px) {
+  .discover { gap: 16px; }
+  .is-browsing .discover nav a:not(.button) { flex-direction: column; gap: 6px; font-size: 15px; padding-inline: 3px; text-align: center; }
+  .discover form { padding-left: 12px; gap: 8px; }
+  .discover input[type="search"] { min-height: 50px; font-size: 16px; }
+  .discover .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .discover .game-card > :not(.game-thumb) { padding-inline: 10px; }
+  .is-browsing .discover .game-card-name { font-size: 16px; }
+  .discover .game-card .game-thumb { margin-bottom: 6px; }
+  .pr-output .button { width: 100%; }
+}
+.is-browsing span.game-hero { width: 100%; align-self: start; }
+@media (max-width: 720px) {
+  .is-profile .community-header .community-account:has(> a.button) {
+    flex-basis: auto; gap: 12px; margin-left: auto;
+  }
+}
+@media (max-width: 440px) {
+  .is-profile .community-header:has(.community-account > a.button) { column-gap: 12px; }
+  .is-profile .community-account:has(> a.button) .preview-prefix {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+}
+@media (max-width: 360px) {
+  .is-browsing .discover nav a:not(.button) { font-size: 14px; padding-inline: 0; }
+}

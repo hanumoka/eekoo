@@ -1,20 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { IconArrowLeft, IconChevronRight, IconPlus, IconDeviceGamepad2, IconWorld, IconTool, IconFolder } from "@tabler/icons-react";
+import { IconArrowLeft, IconChevronRight, IconPlus } from "@tabler/icons-react";
 import { api, errorMessage } from "@zm/api-client";
 import {
   newProjectSchema, projectKinds, type JoinMode, type MemberMode, type MyProjects, type MyStudios,
-  type ProjectAccess, type ProjectDetail, type ProjectKind, type ProjectPublication, type ProjectSummary, type UserView,
+  type ProjectAccess, type ProjectDetail, type ProjectGameLink, type ProjectKind, type ProjectPublication, type ProjectSummary, type UserView,
 } from "@zm/platform-contracts";
 import { currentPath, Link, navigate, paths, type Route } from "@zm/ui/router";
 import type { RunAction } from "@zm/ui/types";
 import { ProjectPages, Publication } from "./ProjectPages";
+import { kinds, icons } from "./project-kinds";
 import desk from "./studio-desk.svg";
 import "./Projects.css";
 
 interface Controls { busy: boolean; run: RunAction }
 type ProjectRoute = Extract<Route, { name: "projects" | "new-project" | "project" | "publication" }>;
-const kinds = { game: "게임", web: "웹 서비스", tool: "도구", other: "기타" };
-const icons = { game: IconDeviceGamepad2, web: IconWorld, tool: IconTool, other: IconFolder };
 const modes = { free: "자유 참여", automatic: "자동 참여", approval: "승인제", invite: "초대제" };
 const base = "/me/projects";
 
@@ -58,7 +57,8 @@ export function Projects({ route, user, ready, revision, ...controls }: Controls
   if (route.name === "publication") {
     if (!page) return published.status;
     return <Publication {...controls} page={page} kind={kinds[page.kind]} access={access.data}
-      fallback={!user ? <Link className="button primary" to={paths.login(currentPath())}>로그인하고 계속하기</Link>
+      fallback={!user ? (page.section === "recruit" || page.studioName ? <Link className="button" to={paths.login(currentPath())}>
+        {page.section === "recruit" ? "로그인하고 지원하기" : "로그인하고 참여 조건 보기"}</Link> : null)
         : !userId ? <Link to={paths.account()}>계정 확인</Link> : access.status} />;
   }
   if (!userId) return <section className="pr"><h1>내 프로젝트</h1>
@@ -173,6 +173,7 @@ function Project({ project: p, ...controls }: Controls & { project: ProjectDetai
         </section>}
       </div>
       <aside>
+        {p.gameLink && <GameLink key={p.gameLink.revision} id={p.id} link={p.gameLink} {...controls} />}
         <section><h2>내 참여 상태</h2>
           <p>{!studio ? "개인 운영자" : !p.member ? "외부 참여자" : p.canManage ? "스튜디오 관리자" : "스튜디오 구성원"}
             {" · "}<strong>{p.participant ? "참여 중" : "미참여"}</strong></p>
@@ -195,4 +196,28 @@ function Project({ project: p, ...controls }: Controls & { project: ProjectDetai
       </aside>
     </div>
   </>;
+}
+
+function GameLink({ id, link, busy, run }: Controls & { id: string; link: ProjectGameLink }) {
+  const [choice, select] = useState(link.gameId ?? "");
+  const unavailable = !!link.gameId && !link.choices.some(game => game.id === link.gameId);
+  return <section className="pr-link">
+    <h2>게임 연결</h2>
+    {link.choices.length === 0 && !link.gameId ? <p><Link to={paths.myGames()}>내 게임</Link>에서 게임을 공개한 뒤 소개에 연결할 수 있어요.</p>
+      : <form onSubmit={event => {
+        event.preventDefault();
+        if (busy || choice === (link.gameId ?? "")) return;
+        void run(async () => {
+          await api(`${base}/${id}/game`, "PUT", { gameId: choice || null, revision: link.revision });
+        }, choice ? "프로젝트에 게임을 연결했습니다." : "게임 연결을 해제했습니다.");
+      }}>
+        <label>소개에 표시할 게임<select disabled={busy} value={choice} onChange={event => select(event.target.value)}>
+          <option value="">연결 안 함</option>
+          {unavailable && <option value={link.gameId!} disabled>현재 볼 수 없는 게임</option>}
+          {link.choices.map(game => <option key={game.id} value={game.id}>{game.name}</option>)}
+        </select></label>
+        <p>소개와 게임이 모두 공개 중일 때만 방문자에게 게임 링크가 보입니다.</p>
+        <button disabled={busy || choice === (link.gameId ?? "")}>{choice || !link.gameId ? "연결 저장" : "연결 해제"}</button>
+      </form>}
+  </section>;
 }
