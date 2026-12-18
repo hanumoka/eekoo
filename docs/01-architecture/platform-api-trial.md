@@ -20,10 +20,10 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | GET /me/studios | → `{userId, studios}`. 로그인한 회원이 소속된 활동 중인 팀을 최근에 만든 순서로 돌려준다. 각 `StudioView`에는 `id`, `name`, `role`(`admin` 또는 `member`), `memberCount`, `revision`이 있다. |
 | POST /me/studios | `{name, requestId}` → `StudioView`. 서버가 세션의 회원을 첫 관리자로 등록하면서 스튜디오를 만든다. 이름은 앞뒤 공백을 지우고 유니코드 코드 포인트 1~40개를 허용한다. 같은 회원이 같은 UUID와 이름으로 재시도하면 현재 소속과 권한을 다시 확인해 같은 팀을 돌려준다. 같은 UUID에 다른 이름을 보내면 409 `IDEMPOTENCY_CONFLICT`. |
 | PUT /me/studios/:id | `{name, revision}` → `StudioView`. 해당 팀의 현재 관리자만 이름을 바꾼다. 일반 구성원은 403 `STUDIO_ADMIN_REQUIRED`, 소속되지 않았거나 활동을 종료한 팀은 404 `STUDIO_NOT_FOUND`, 수정 번호가 다르면 409 `REVISION_CONFLICT`. 서비스 운영 권한과 팀별 관리 권한은 별개다. |
-| GET /me/projects | → `{userId, projects}`. 개인 운영, 소속 팀, 실제 참여 중 하나라도 해당하는 프로젝트를 한 번씩 돌려준다. `member`는 스튜디오 소속, `participant`는 프로젝트 참여, `canManage`는 관리 권한이다. |
+| GET /me/projects | → `{userId, projects, sentApplications}`. 개인 운영, 소속 팀, 실제 참여 중 하나라도 해당하는 프로젝트를 한 번씩 돌려준다. `member`는 스튜디오 소속, `participant`는 프로젝트 참여, `canManage`는 관리 권한이다. `sentApplications`에는 본인이 보낸 지원을 별도로 담는다. 지원만 한 프로젝트에 접근 권한을 주지 않는다. |
 | POST /me/projects | `{owner, name, kind, requestId}` → `ProjectSummary`. 이름은 공백을 다듬어 1~60자, 종류는 `game`, `web`, `tool`, `other` 중 하나다. `personal`이면 로그인한 회원이 운영하고 참여한다. `studio`이면 현재 관리자만 `studioId`를 지정해 만든다. 같은 회원·UUID·내용으로 재시도하면 같은 프로젝트를 돌려준다. |
 | 스튜디오 개설 옵션 | `memberMode` 기본값은 `free`다. `automatic`은 현재 구성원과 새로 가입하는 구성원을 참여자로 등록한다. `external`은 기본 `{allowed:false}`, 허용 시 `{allowed:true,mode}`다. 내외부 모두 `free`, `approval`, `invite`가 가능하고 승인·초대 절차는 아직 지원하지 않는다. |
-| GET /me/projects/:id | 위 목록에 포함되는 프로젝트의 `ProjectDetail`. 개인 운영자와 현재 팀 관리자에게만 `pages`에 비공개 글까지, `applications`에 지원자의 현재 활동명과 지원 내용을 제공한다. 개인 게임 프로젝트 운영자에게는 `gameLink`에 현재 연결한 게임 ID와 수정 번호, 선택할 수 있는 공개 게임 목록을 제공한다. |
+| GET /me/projects/:id | 위 목록에 포함되는 프로젝트의 `ProjectDetail`. 개인 운영자와 현재 팀 관리자에게만 `pages`에 비공개 글까지, `applications`에 지원 번호, 지원자의 현재 활동명, 지원 내용, 답장 수와 마지막 발신자 구분을 제공한다. 개인 게임 프로젝트 운영자에게는 `gameLink`에 현재 연결한 게임 ID와 수정 번호, 선택할 수 있는 공개 게임 목록을 제공한다. |
 | PUT /me/projects/:id/game | `{gameId,revision}` → `{gameId,revision}`. 개인 게임 프로젝트를 운영하는 본인이 소유한 공개 게임만 한 개 연결한다. 이미 다른 프로젝트에 연결한 게임은 거부한다. `gameId`가 `null`이면 해제한다. 소개 수정 번호와 독립적으로 0부터 시작한다. 이전 번호로 저장하면 409 `REVISION_CONFLICT`를 돌려준다. |
 | GET /recruitment-roles | 누구나 현재 사용 중인 공통 역할의 `{id,name}` 목록을 본다. 초기 목록은 비어 있다. |
 | GET·POST /operator/recruitment-roles | Eekoo 운영자만 중지한 역할을 포함해 `{id,name,active,revision}` 목록을 읽거나 `{name}`으로 추가한다. 이름은 1~32자다. 공백과 한글 표기를 정리하고 대소문자를 구별하지 않는다. 중지한 이름도 중복되면 409 `ROLE_EXISTS`로 거부한다. |
@@ -33,9 +33,11 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | GET /projects?section=intro&q= | `ProjectSearchItem[]`. 로그인 없이 `intro`는 공개 프로젝트의 이름과 소개 글, `recruit`는 공개 모집 글 본문에서 검색한다. 검색어는 앞뒤 공백을 제거하고 앞 100자까지 비교한다. 최근 만든 프로젝트부터 최대 200건을 반환한다. 지원 내역과 비공개 글은 검색하지 않는다(DEC-0380·0381·0388). |
 | GET /projects?section=recruit&roleId= | 역할 ID 한 개로 공개 모집 글을 찾는다. `q`도 주면 본문까지 일치해야 한다. 선택하지 않은 역할이나 중지한 역할로는 그 글을 찾을 수 없다. 역할 조건이 없으면 역할을 고르지 않은 글도 찾는다. 목록과 모집 글 상세의 `roles`에는 현재 사용 중인 역할만 담는다(DEC-0390). |
 | GET /projects/:id/:section | 로그인 없이 현재 공개한 글만 읽는다. `linked`는 같은 프로젝트의 다른 글도 공개 중일 때만 참이다. 검색과 직접 조회 모두 소개와 게임이 현재 공개 중일 때만 `game`에 게임 ID와 현재 이름을 담는다. 나머지는 `null`이다. 활동이 끝난 팀은 공개 소개만 남긴다. |
-| GET /me/projects/:id/access/:section | 공개 글을 읽는 회원 본인의 참여, 관리, 직접 참여 가능 여부와 지원 여부를 확인한다. |
+| GET /me/projects/:id/access/:section | 공개 글을 읽는 회원 본인의 참여, 관리, 직접 참여 가능 여부와 지원 여부를 확인한다. 본인이 지원했으면 `applicationId`에 지원 번호를 반환하고, 그 외에는 `null`을 반환한다. |
 | POST /me/projects/:id/join | 소속 팀의 목록에서는 `{}`, 공개 글에서는 `{via}`로 `intro` 또는 `recruit`를 지정한다. 서버가 글 공개 여부와 소속에 맞는 자유 참여 조건을 다시 확인한다. |
 | POST /me/projects/:id/applications | `{message,revision}` → `{applied:true}`. 현재 공개한 모집 글에 1~500자로 지원한다. 이 시험판에서는 프로젝트마다 회원당 한 번만 지원하며 참여 명단은 바뀌지 않는다. |
+| GET /me/projects/:id/applications/:applicationId | [지원 대화](platform-trial.md#지원-내용을-두고-답장하기)의 지원자, 개인 운영자 또는 현재 스튜디오 관리자만 조회한다. 다른 지원자나 일반 참여자, 프로젝트와 일치하지 않는 지원 번호, 활동이 끝난 스튜디오는 404 `APPLICATION_NOT_FOUND`다. 최근 답장 30개를 보낸 순서로 반환한다. `?before=31`은 31번 직전까지 최대 30개다. |
+| POST /me/projects/:id/applications/:applicationId/replies | `{message, requestId}` → `{position}`. 조회 권한을 다시 확인한다. 서버가 지원자(`applicant`)와 모집자(`manager`)를 구분한다. 공백을 다듬은 1~500자와 요청 UUID를 받는다. 같은 지원에 같은 역할과 UUID로 같은 내용을 다시 보내면 원래 순번을 반환한다. 같은 UUID로 내용이나 역할을 바꾸면 409다. 공개 여부와 참여 명단은 바뀌지 않는다. |
 | GET /me/workspace?expectedUserId= | 계정별 환경·저장한 창 배치·수정 번호. [상세 계약](workspace.md#http와-데이터) |
 | PUT /me/workspace | {expectedUserId,revision,requestId,workspace}. 충돌 409, 같은 마지막 요청 재시도는 같은 결과 |
 | POST /logout | `{}` → `{ok:true}` |
@@ -102,7 +104,7 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | (게임 신고) | 없음. 첫 버전에는 게임 신고를 두지 않는다(zm-docs DEC-0256). 예전 `POST /apps/:id/reports`·`GET /me/reports`·`GET /operator/reports`·`POST /operator/reports/:id/decisions`는 404. 남은 `reports` 행은 보여 주지 않는다 |
 | POST /me/withdrawal/prepare | 최근 재인증 → `{receiptId,lookupSecret}`. 링크를 먼저 보관, 탈퇴는 아직 접수하지 않음 |
 | GET /me/withdrawal | → `{gamesToDelete, personalProjects?, studios?}`. 함께 삭제될 개인 게임 수와 소속 팀별 `{id, name, effect}`를 보여 준다. `leave`는 소속 종료, `end`는 마지막 구성원의 탈퇴로 팀 활동 종료, `transfer`는 관리자 승계 필요를 뜻한다. 개인 프로젝트가 있으면 아직 공개하지 않은 것까지 포함해 `personalProjects`로 수를 알린다. 소속이 없으면 `studios`를 생략한다. 웹은 `expectedUserId`를 쿼리에 넣어 화면을 연 계정과 세션이 다르면 409 `CURRENT_ACCOUNT_CHANGED`를 받는다. 정지된 회원도 확인할 수 있다. |
-| POST /me/withdrawal | `{confirmed:true,receiptId,gamesToDelete?,personalProjects?,studios?}`와 최근 재인증 → `{status:'withdrawn',deletedGames}`. 확인 화면에서 받은 팀 목록을 순서대로 보낸다. 서버가 다시 확인해 승계가 필요하면 409 `STUDIO_TRANSFER_REQUIRED`, 팀 목록이나 이름·결과가 달라지면 409 `WITHDRAWAL_STUDIOS_CHANGED`, 보낸 게임 수가 다르면 409 `WITHDRAWAL_GAMES_CHANGED`로 거부한다. 개인 프로젝트 수가 다르면 409 `WITHDRAWAL_PROJECTS_CHANGED`로 거부한다. 참여를 종료하고 본인이 보낸 지원과 개인 프로젝트로 받은 지원을 삭제한다. 개인 프로젝트 글은 모두 비공개로 바꾼다. 계정 탈퇴, 소속과 팀 활동 종료, 모든 개인 게임 삭제를 한 트랜잭션으로 처리한다(DEC-0272·0325·0326). 정지된 회원도 같은 조건으로 탈퇴하고 보관한 링크로 결과를 확인한다. |
+| POST /me/withdrawal | `{confirmed:true,receiptId,gamesToDelete?,personalProjects?,studios?}`와 최근 재인증 → `{status:'withdrawn',deletedGames}`. 확인 화면에서 받은 팀 목록을 순서대로 보낸다. 서버가 다시 확인해 승계가 필요하면 409 `STUDIO_TRANSFER_REQUIRED`, 팀 목록이나 이름·결과가 달라지면 409 `WITHDRAWAL_STUDIOS_CHANGED`, 보낸 게임 수가 다르면 409 `WITHDRAWAL_GAMES_CHANGED`로 거부한다. 개인 프로젝트 수가 다르면 409 `WITHDRAWAL_PROJECTS_CHANGED`로 거부한다. 참여를 종료하고 본인이 보낸 지원과 개인 프로젝트로 받은 지원을 해당 대화와 함께 삭제한다. 개인 프로젝트 글은 모두 비공개로 바꾼다. 계정 탈퇴, 소속과 팀 활동 종료, 모든 개인 게임 삭제를 한 트랜잭션으로 처리한다(DEC-0272·0325·0326). 정지된 회원도 같은 조건으로 탈퇴하고 보관한 링크로 결과를 확인한다. |
 | GET /developer/deletion-requests | 본인 앱의 외부 삭제 요청[] |
 | POST /developer/deletion-requests/:id/results | `{status:'processing'|'developer_reported_completed'|'needs_attention',note}` |
 | GET /withdrawal-status | `Authorization: Bearer <조회비밀>` → 최소 삭제 상태. `platformStatus`는 계정 정리만 뜻한다. `games`는 `{deleted,fileCleanup:'in_progress'|'completed'|'no_games'}`로 탈퇴가 지운 게임의 파일 정리를 따로 알린다(DEC-0272 6). external 항목은 `{appId,appName,status}` |

@@ -14,6 +14,7 @@ export type Route =
   | { name: "projects" }
   | { name: "new-project" }
   | { name: "project"; id: string }
+  | { name: "application"; id: string; applicationId: string }
   | { name: "publication"; id: string; section: "intro" | "recruit" }
   | { name: "my-games" }
   | { name: "new-game" }
@@ -47,6 +48,8 @@ export function parseRoute(pathname: string, search = ""): Route {
   if (parts[0] === "my" && id === "projects") {
     if (parts.length === 2) return { name: "projects" };
     if (parts.length === 3 && parts[2] === "new") return { name: "new-project" };
+    if (parts.length === 5 && parts[2] && segmentPattern.test(parts[2]) && parts[3] === "applications" &&
+        parts[4] && segmentPattern.test(parts[4])) return { name: "application", id: parts[2], applicationId: parts[4] };
     if (parts.length === 3 && parts[2] && segmentPattern.test(parts[2])) return { name: "project", id: parts[2] };
   }
   if (parts[0] === "projects" && segmentPattern.test(id) && parts.length === 3 &&
@@ -75,6 +78,8 @@ export const paths = {
   projects: (): string => "/my/projects",
   newProject: (): string => "/my/projects/new",
   project: (id: string): string => `/my/projects/${encodeURIComponent(id)}`,
+  application: (id: string, applicationId: string): string =>
+    `/my/projects/${encodeURIComponent(id)}/applications/${encodeURIComponent(applicationId)}`,
   publication: (id: string, section: "intro" | "recruit"): string => `/projects/${encodeURIComponent(id)}/${section}`,
   myGames: (): string => "/my/games",
   newGame: (): string => "/my/games/new",

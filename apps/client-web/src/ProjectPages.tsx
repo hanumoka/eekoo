@@ -125,9 +125,12 @@ export function Publication({ page, kind, access, fallback, busy, run }: Control
           await api(`/me/projects/${page.id}/join`, "POST", { via: page.section });
         }, "프로젝트에 참여했습니다.")}>참여하기</button>}
       </div>
-      {page.section === "recruit" && !access.canManage && !access.participant && (access.applied
-        ? <p className="pr-sent"><IconCheck size={20} />지원을 보냈습니다.</p>
-        : <form className="pr-panel" onSubmit={event => {
+      {page.section === "recruit" && access.applicationId && <div className="pr-actions">
+        <p className="pr-sent"><IconCheck size={20} />지원을 보냈습니다.</p>
+        <Link className="button" to={paths.application(page.id, access.applicationId)}>지원 대화 보기</Link>
+      </div>}
+      {page.section === "recruit" && !access.canManage && !access.participant && !access.applied &&
+        <form className="pr-panel" onSubmit={event => {
           event.preventDefault();
           if (busy || !parsed.success) return;
           void run(async () => {
@@ -139,7 +142,7 @@ export function Publication({ page, kind, access, fallback, busy, run }: Control
           <p>프로젝트를 관리하는 사람에게 활동명과 지원 내용을 보냅니다. 지원해도 자동으로 참여하지 않습니다.</p>
           {message && !parsed.success && <p role="alert">{parsed.error.issues[0]?.message}</p>}
           <button className="primary" disabled={busy || !parsed.success}>지원 보내기</button>
-        </form>)}
+        </form>}
     </>)}
   </article>;
 }

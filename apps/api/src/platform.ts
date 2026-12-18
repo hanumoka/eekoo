@@ -987,7 +987,7 @@ export class Platform {
       return { profileName };
     }
     if (segments[0] === "me" && segments[1] === "projects")
-      return projectRequest(db, a.id, method, segments.slice(2), body);
+      return projectRequest(db, a.id, method, segments.slice(2), body, req.query.before);
     if (method === "GET" && path === "/me/studios") return myStudios(db, a.id);
     if (method === "POST" && path === "/me/studios") return createStudio(db, a.id, body);
     if (method === "PUT" && segments[0] === "me" && segments[1] === "studios" && segments.length === 3)

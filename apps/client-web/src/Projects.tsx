@@ -8,12 +8,13 @@ import {
 import { currentPath, Link, navigate, paths, type Route } from "@zm/ui/router";
 import type { RunAction } from "@zm/ui/types";
 import { ProjectPages, Publication } from "./ProjectPages";
+import { ApplicationConversation, ApplicationLink } from "./ApplicationConversation";
 import { kinds, icons } from "./project-kinds";
 import desk from "./studio-desk.svg";
 import "./Projects.css";
 
 interface Controls { busy: boolean; run: RunAction }
-type ProjectRoute = Extract<Route, { name: "projects" | "new-project" | "project" | "publication" }>;
+type ProjectRoute = Extract<Route, { name: "projects" | "new-project" | "project" | "application" | "publication" }>;
 const modes = { free: "자유 참여", automatic: "자동 참여", approval: "승인제", invite: "초대제" };
 const base = "/me/projects";
 
@@ -64,7 +65,9 @@ export function Projects({ route, user, ready, revision, ...controls }: Controls
   if (!userId) return <section className="pr"><h1>내 프로젝트</h1>
     <Link className="button primary" to={user ? paths.account() : paths.login(currentPath())}>{user ? "계정 확인" : "로그인"}</Link>
   </section>;
-  if (route.name === "projects") return list.data ? <ProjectList projects={list.data.projects} /> : list.status;
+  if (route.name === "application") return <ApplicationConversation {...controls} userId={userId} revision={revision}
+    projectId={route.id} applicationId={route.applicationId} />;
+  if (route.name === "projects") return list.data ? <ProjectList {...list.data} /> : list.status;
   return <div className={route.name === "new-project" ? "pr pr-create" : "pr"}>
     <Link className="pr-back" to={paths.projects()}><IconArrowLeft size={18} />내 프로젝트</Link>
     {route.name === "new-project" ? (studios.data ? <CreateProject {...controls} studios={studios.data.studios} /> : studios.status)
@@ -72,16 +75,23 @@ export function Projects({ route, user, ready, revision, ...controls }: Controls
   </div>;
 }
 
-function ProjectList({ projects }: Pick<MyProjects, "projects">) {
+function ProjectList({ projects, sentApplications }: MyProjects) {
   const create = <Link className="button primary" to={paths.newProject()}><IconPlus size={19} />프로젝트 만들기</Link>;
+  const empty = !projects.length && !sentApplications.length;
   return <section className="pr">
-    <div className="pr-title"><h1>내 프로젝트</h1>{projects.length > 0 && create}</div>
-    {!projects.length ? <div className="pr-panel pr-empty">
+    <div className="pr-title"><h1>내 프로젝트</h1>{!empty && create}</div>
+    {sentApplications.length > 0 && <section className="pr-sent-list">
+      <h2>보낸 지원 <span>{sentApplications.length}</span></h2>
+      {sentApplications.map(a => <ApplicationLink key={a.id} entry={a} projectId={a.projectId}
+        title={a.projectName} context={a.studioName ?? "개인 프로젝트"} />)}
+    </section>}
+    {sentApplications.length > 0 && projects.length > 0 && <h2>관리하거나 참여하는 프로젝트</h2>}
+    {empty ? <div className="pr-panel pr-empty">
       <img alt="" src={desk} width="280" height="140" />
       <h2>첫 프로젝트를 시작해 보세요</h2>
       <p>혼자 시작해 동료를 구하거나, 운영하는 스튜디오에서 팀 프로젝트를 열 수 있어요.</p>
       {create}
-    </div> : <ul className="pr-list">{projects.map(p => {
+    </div> : projects.length > 0 && <ul className="pr-list">{projects.map(p => {
       const Icon = icons[p.kind];
       return <li key={p.id}><Link to={paths.project(p.id)}>
         <Icon className="pr-kind" aria-label={kinds[p.kind]} />
@@ -189,9 +199,7 @@ function Project({ project: p, ...controls }: Controls & { project: ProjectDetai
         </section>
         {p.applications && <section><h2>받은 지원 <span>{p.applications.length}</span></h2>
           {!p.applications.length && <p>모집 글로 받은 지원이 여기에 표시됩니다.</p>}
-          {p.applications.map((a, index) => <div className="pr-response" key={index}>
-            <strong>{a.name ?? "활동명 미설정"}</strong><p>{a.message}</p>
-          </div>)}
+          {p.applications.map(a => <ApplicationLink key={a.id} entry={a} projectId={p.id} title={a.name ?? "활동명 미설정"} />)}
         </section>}
       </aside>
     </div>

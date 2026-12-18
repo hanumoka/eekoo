@@ -44,8 +44,7 @@
 .pr aside dl { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 20px; }
 .pr aside dd { text-align: right; }
 .pr aside button, .pr-public form button { margin-top: 16px; }
-.pr-response { margin-top: 16px; }
-.pr-response p, .pr-body { white-space: pre-wrap; }
+.pr-body { white-space: pre-wrap; }
 .pr-tabs { display: flex; gap: clamp(16px, 3vw, 32px); margin-bottom: 24px; border-bottom: 1px solid #494956; }
 .is-projects .pr-tabs button[aria-pressed] { background: none; color: var(--z-dim); border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 0 0 12px; font-size: 17px; }
 .is-projects .pr-tabs button[aria-pressed="true"] { color: var(--z-accent); border-bottom-color: currentColor; }
@@ -79,3 +78,42 @@
 .pr .pr-roles input { margin: 0; accent-color: var(--z-accent); flex-shrink: 0; }
 .pr .pr-roles label:has(:checked), .pr .pr-role-links a:hover { border-color: var(--z-accent); color: var(--z-accent); }
 .pr .pr-roles label:focus-within, .pr .pr-role-links a:focus-visible { outline: 2px solid var(--z-accent); outline-offset: 2px; }
+
+.pr-sent-list { margin-block: 32px 40px; }
+.pr-response, .pr-talk { overflow-wrap: anywhere; word-break: keep-all; }
+.pr-response { display: block; padding-block: 16px; text-decoration: none; }
+.pr-response + .pr-response { border-top: 1px solid var(--z-edge); }
+.pr-response > span { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.pr-response p { margin-block: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pr-response .pr-response-action { gap: 4px; color: var(--z-accent); font-weight: 640; }
+.pr-response-action small { margin-left: 4px; }
+.pr-response:hover strong { text-decoration: underline; }
+.pr-talk { max-width: 720px; margin: auto; }
+.pr-talk .pr-back { margin-bottom: 4px; }
+.pr-talk .pr-private, .pr-talk button, .pr-origin > div, .pr-thread li > div, .pr-submit {
+  display: flex; align-items: center; gap: 8px;
+}
+.pr-talk .pr-private { color: var(--z-accent); font-weight: 700; }
+.pr-talk .pr-refresh { padding: 0 12px; min-height: 44px; }
+.pr-talk h1 + p a { display: inline-block; margin-left: 8px; }
+.pr-origin { background: var(--z-panel); padding: 16px 20px; margin-top: 20px; border-radius: var(--z-radius); }
+.pr-origin > div, .pr-thread li > div { justify-content: space-between; flex-wrap: wrap; }
+.pr-origin h2 { font-size: 15px; }
+.pr-talk time, .pr-response time { color: var(--z-dim); font-size: 13px; font-weight: 500; }
+.pr-response time { margin-left: auto; }
+.pr-thread { margin: 0; padding: 0; list-style: none; max-height: 42vh; overflow-y: auto; overflow-anchor: none; }
+.pr-thread li { padding: 16px 8px; border-bottom: 1px solid var(--z-edge); }
+.pr-thread .own strong { color: var(--z-accent); }
+.pr-thread p, .pr-origin p { white-space: pre-wrap; color: var(--z-text); margin-top: 4px; font-size: 16px; }
+.pr-talk .pr-older { margin: 12px auto 0; }
+.pr-talk form { margin-top: 20px; }
+.pr-submit { justify-content: space-between; gap: 16px; margin-top: 8px; }
+.pr-submit button { flex-shrink: 0; min-height: 44px; }
+.is-projects .skip-link:not(:focus) { clip-path: inset(50%); }
+.pr :is(.pr-response, .pr-thread, .pr-refresh):focus-visible { outline: 2px solid var(--z-accent); outline-offset: 2px; }
+@media (max-width: 530px) {
+  .pr-submit { flex-direction: column; align-items: stretch; gap: 12px; }
+  .pr-submit button { justify-content: center; }
+  .pr-origin { padding: 14px; }
+  .pr-thread li { padding-inline: 0; }
+}

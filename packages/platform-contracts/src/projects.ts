@@ -59,13 +59,44 @@ export interface ProjectSummary {
   intro: boolean;
   recruit: boolean;
 }
-export interface MyProjects { userId: string; projects: ProjectSummary[] }
+export const applicationReplySchema = z.object({
+  requestId: z.string().uuid(),
+  message: plainText(500).refine(value => /[^\p{Cf}\s]/u.test(value), "답장을 입력해 주세요."),
+}).strict();
+export type ApplicationSide = "applicant" | "manager";
+export interface ApplicationSummary {
+  id: string;
+  message: string;
+  createdAt: string;
+  replyCount: number;
+  lastFrom: ApplicationSide | null;
+}
+export interface SentApplication extends ApplicationSummary {
+  projectId: string;
+  projectName: string;
+  studioName: string | null;
+}
+export interface ReceivedApplication extends ApplicationSummary { name: string | null }
+export interface ApplicationReply {
+  position: number;
+  side: ApplicationSide;
+  message: string;
+  createdAt: string;
+}
+export interface ApplicationDiscussion extends SentApplication {
+  userId: string;
+  side: ApplicationSide;
+  name: string | null;
+  recruiting: boolean;
+  replies: ApplicationReply[];
+}
+export interface MyProjects { userId: string; projects: ProjectSummary[]; sentApplications: SentApplication[] }
 export type ProjectPage = z.infer<typeof projectPageSchema>;
 export interface ProjectDetail extends ProjectSummary {
   userId: string;
   pages?: Record<ProjectSection, ProjectPage>;
   roleChoices?: RoleChoice[];
-  applications?: { name: string | null; message: string }[];
+  applications?: ReceivedApplication[];
   gameLink?: ProjectGameLink;
 }
 export interface ProjectPublication {
@@ -87,6 +118,7 @@ export interface ProjectAccess {
   canManage: boolean;
   canJoin: boolean;
   applied: boolean;
+  applicationId: string | null;
 }
 
 export interface ProjectGame { id: string; name: string }

@@ -21,7 +21,7 @@ export function CommunityLayout({
   children: ReactNode;
 }): React.JSX.Element {
   const browsing = route.name === "list" || route.name === "game" || route.name === "publication";
-  const projects = route.name === "projects" || route.name === "new-project" || route.name === "project";
+  const projects = route.name === "projects" || route.name === "new-project" || route.name === "project" || route.name === "application";
   return (
     <div className={projects || route.name === "publication" ? "community is-profile is-projects"
       : browsing ? "community is-profile is-browsing" : route.name === "profile" ? "community is-profile" : "community"}>

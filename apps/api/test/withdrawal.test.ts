@@ -9,7 +9,7 @@ import pg from 'pg';
 import { createZip } from '@zm/cli';
 import { GAME_BUNDLE_LIMITS,type AppSessionView,type UserView,type WithdrawalPreview } from '@zm/platform-contracts';
 import type { MyStudios, StudioView } from '@zm/platform-contracts';
-import type { ManagedRole, MyProjects, ProjectDetail, ProjectSearchItem, ProjectSummary } from '@zm/platform-contracts';
+import type { ApplicationDiscussion, ManagedRole, MyProjects, ProjectDetail, ProjectSearchItem, ProjectSummary } from '@zm/platform-contracts';
 import { Database } from '../src/db.js';
 import { workOnce } from '../src/worker.js';
 import { secret } from '../src/common.js';
@@ -270,6 +270,72 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       await owner.ok(path(door.id), 'PUT', { ...ad, revision: 2, published: false });
       assert.deepEqual(await search(sound.id), []);
     });
+    await t.test('지원별 대화는 지원자와 현재 모집자만 읽고 답한다. 지원자가 탈퇴하면 함께 지운다', async () => {
+      const applicant = new Client(base);
+      await applicant.login('bob');
+      const endpoint = '/me/projects';
+      const studio = await owner.ok<StudioView>('/me/studios', 'POST', { name: '연필 작업실', requestId: randomUUID() });
+      const team = await owner.ok<ProjectSummary>(endpoint, 'POST', { owner: 'studio', studioId: studio.id,
+        kind: 'tool', name: '지도 그리기', requestId: randomUUID(), external: { allowed: true, mode: 'approval' } });
+      const path = endpoint + '/' + team.id;
+      const publicPath = '/projects/' + team.id + '/recruit';
+      const page = { published: true, content: '지도를 그릴 분', revision: 0 };
+      await owner.ok(path + '/recruit', 'PUT', page);
+      const ad = await guest.ok(publicPath);
+      await applicant.ok(path + '/applications', 'POST', { message: '첫 지원', revision: 1 });
+      await alice.ok(path + '/applications', 'POST', { message: '다른 지원', revision: 1 });
+      const sent = (await applicant.ok<MyProjects>(endpoint)).sentApplications;
+      assert.equal(sent.length, 1);
+      const id = sent[0]!.id;
+      assert.equal((await applicant.ok(path + '/access/recruit')).applicationId, id);
+      const thread = path + '/applications/' + id;
+      const post = thread + '/replies';
+      const answer = { message: '푸른 열쇠를 그릴까요?', requestId: randomUUID() };
+      assert.equal((await guest.call(thread)).status, 401);
+      assert.equal((await alice.call(thread)).status, 404);
+      assert.equal((await alice.call(post, 'POST', answer)).status, 404);
+      assert.equal((await owner.call(endpoint + '/' + randomUUID() + '/applications/' + id)).status, 404);
+      for (const body of [{ side: 'manager' }, { message: '  ' }, { message: '가'.repeat(501) }])
+        assert.equal((await applicant.call(post, 'POST', { ...answer, ...body })).status, 400);
+      const first = await Promise.all([owner.ok(post, 'POST', answer), owner.ok(post, 'POST', answer)]);
+      assert.deepEqual(first, [{ position: 1 }, { position: 1 }]);
+      assert.equal((await owner.call(post, 'POST', { ...answer, message: '다른 답장' })).status, 409);
+      await applicant.ok(post, 'POST', { message: '좋아요!', requestId: randomUUID() });
+      const view = await applicant.ok<ApplicationDiscussion>(thread);
+      assert.equal(view.side, 'applicant');
+      assert.deepEqual(view.replies.map(r => [r.side, r.message]), [['manager', answer.message], ['applicant', '좋아요!']]);
+      assert.equal((await owner.ok<ApplicationDiscussion>(thread)).side, 'manager');
+      assert.equal((await owner.ok<ProjectDetail>(path)).participantCount, 0);
+      assert.equal((await applicant.call(path)).status, 404);
+      assert.equal((await applicant.call(path + '/join', 'POST', { via: 'recruit' })).status, 403);
+      assert.deepEqual(await guest.ok(publicPath), ad);
+      for (const section of ['recruit', 'intro'])
+        assert.deepEqual(await guest.ok('/projects?' + new URLSearchParams({ q: '푸른 열쇠', section })), []);
+      const member = (await alice.ok<UserView>('/me')).id;
+      await db.pool.query("INSERT INTO studio_members(studio_id,user_id,role) VALUES($1,$2,'member')", [studio.id, member]);
+      await alice.ok(path + '/join', 'POST', {});
+      assert.equal((await alice.call(thread)).status, 404);
+      assert.equal((await alice.call(post, 'POST', answer)).status, 404);
+      for (const role of ['admin', 'member']) {
+        await db.pool.query('UPDATE studio_members SET role=$3 WHERE studio_id=$1 AND user_id=$2', [studio.id, member, role]);
+        assert.equal((await alice.call(thread)).status, role === 'admin' ? 200 : 404);
+      }
+      assert.equal((await alice.call(post, 'POST', answer)).status, 404);
+      await db.pool.query('DELETE FROM studio_members WHERE studio_id=$1 AND user_id=$2', [studio.id, member]);
+      await owner.ok(path + '/recruit', 'PUT', { ...page, published: false, revision: 1 });
+      assert.equal((await guest.call(publicPath)).status, 404);
+      for (let i = 0; i < 29; i++) await owner.ok(post, 'POST', { message: '답장 ' + i, requestId: randomUUID() });
+      const latest = await applicant.ok<ApplicationDiscussion>(thread);
+      assert.equal(latest.recruiting, false);
+      assert.equal(latest.replies.length, 30);
+      assert.equal(latest.replies[0]?.position, 2);
+      assert.deepEqual((await applicant.ok<ApplicationDiscussion>(thread + '?before=2')).replies, [view.replies[0]]);
+      assert.equal((await applicant.call(thread + '?before=-1')).status, 400);
+      assert.equal((await withdraw(applicant)).result.status, 200);
+      assert.equal((await owner.call(thread)).status, 404);
+      assert.equal((await db.pool.query('SELECT 1 FROM application_replies WHERE application_id=$1', [id])).rowCount, 0);
+      assert.equal((await owner.ok<ProjectDetail>(path)).applications?.length, 1);
+    });
     await t.test('개인·스튜디오 운영, 참여, 두 공개 글과 지원은 프로젝트마다 독립적이다', async () => {
       const person = await alice.ok<UserView>('/me');
       const other = await owner.ok<UserView>('/me');
@@ -303,6 +369,9 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.deepEqual(await guest.ok(pub + '/recruit'), ad);
       const own = await alice.ok<ProjectDetail>(privatePath);
       assert.equal(own.applications?.[0]?.message, apply.message);
+      const thread = privatePath + '/applications/' + own.applications![0]!.id;
+      await alice.ok(thread + '/replies', 'POST', { message: '어떤 배경을 그릴까요?', requestId: randomUUID() });
+      assert.equal((await owner.ok<ApplicationDiscussion>(thread)).replyCount, 1);
       assert.equal(own.participantCount, 1);
       const search = async (q: string, section = 'intro') =>
         guest.ok<{id:string}[]>('/projects?' + new URLSearchParams({ q, section }));
@@ -361,6 +430,8 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.equal(preview.personalProjects, 1);
       assert.equal((await withdraw(alice, { studios: preview.studios })).result.data.code, 'WITHDRAWAL_PROJECTS_CHANGED');
       assert.equal((await withdraw(alice, { ...preview })).result.status, 200);
+      assert.equal((await owner.call(thread)).status, 404);
+      assert.deepEqual((await owner.ok<MyProjects>(endpoint)).sentApplications, []);
       assert.equal((await guest.call(pub + '/intro')).status, 404);
       assert.equal((await guest.call('/projects/' + first.id + '/recruit')).status, 404);
       assert.deepEqual(await search('두 사람이'), []);

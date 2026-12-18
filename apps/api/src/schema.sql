@@ -302,6 +302,21 @@ CREATE TABLE IF NOT EXISTS project_applications (
   PRIMARY KEY(project_id, user_id)
 );
 
+-- Give existing applications an opaque address without exposing applicant account IDs.
+ALTER TABLE project_applications ADD COLUMN IF NOT EXISTS id uuid NOT NULL DEFAULT gen_random_uuid();
+CREATE UNIQUE INDEX IF NOT EXISTS application_address ON project_applications(id);
+CREATE INDEX IF NOT EXISTS applications_by_sender ON project_applications(user_id);
+CREATE TABLE IF NOT EXISTS application_replies (
+  application_id uuid NOT NULL REFERENCES project_applications(id) ON DELETE CASCADE,
+  position integer NOT NULL CHECK (position > 0),
+  side text NOT NULL CHECK (side IN ('applicant','manager')),
+  message text NOT NULL CHECK (length(message) BETWEEN 1 AND 500),
+  request_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(application_id, position),
+  UNIQUE(application_id, request_id)
+);
+
 -- DEC-0317: apply automatic participation only when this membership starts.
 CREATE OR REPLACE FUNCTION join_automatic_projects() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
