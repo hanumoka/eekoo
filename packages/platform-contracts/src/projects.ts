@@ -1,0 +1,75 @@
+import { z } from "zod";
+
+export const projectKinds = ["game", "web", "tool", "other"] as const;
+export type ProjectKind = (typeof projectKinds)[number];
+export const projectSections = ["intro", "recruit"] as const;
+export type ProjectSection = (typeof projectSections)[number];
+
+const joinMode = z.enum(["free", "approval", "invite"]);
+export type JoinMode = z.infer<typeof joinMode>;
+export type MemberMode = JoinMode | "automatic";
+const projectName = z.string().trim().min(1, "프로젝트 이름을 입력해 주세요.")
+  .refine(value => [...value].length <= 60, "프로젝트 이름은 60자까지 입력할 수 있습니다.")
+  .refine(value => !/[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u.test(value), "줄바꿈이나 제어 문자를 뺀 이름을 입력해 주세요.");
+const projectFields = { name: projectName, kind: z.enum(projectKinds), requestId: z.string().uuid() };
+
+export const newProjectSchema = z.discriminatedUnion("owner", [
+  z.object({ ...projectFields, owner: z.literal("personal") }).strict(),
+  z.object({
+    ...projectFields, owner: z.literal("studio"), studioId: z.string().uuid(),
+    memberMode: z.union([joinMode, z.literal("automatic")]).default("free"),
+    external: z.discriminatedUnion("allowed", [
+      z.object({ allowed: z.literal(false) }).strict(),
+      z.object({ allowed: z.literal(true), mode: joinMode }).strict(),
+    ]).default({ allowed: false }),
+  }).strict(),
+]);
+
+const plainText = (limit: number) => z.string().trim()
+  .refine(value => !value.includes("\0"), "허용되지 않는 문자가 있습니다.")
+  .refine(value => [...value].length <= limit, `${limit}자까지 입력할 수 있습니다.`);
+export const projectPageSchema = z.object({
+  content: plainText(2000), published: z.boolean(), revision: z.number().int().nonnegative(),
+}).strict().refine(page => !page.published || page.content.length > 0, "공개할 내용을 입력해 주세요.");
+export const projectApplicationSchema = z.object({
+  message: plainText(500).refine(value => !!value, "함께하고 싶은 일을 입력해 주세요."),
+  revision: z.number().int().nonnegative(),
+}).strict();
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  kind: ProjectKind;
+  studio: { id: string; name: string; memberMode: MemberMode; externalMode: JoinMode | null } | null;
+  canManage: boolean;
+  participant: boolean;
+  member: boolean;
+  participantCount: number;
+  intro: boolean;
+  recruit: boolean;
+}
+export interface MyProjects { userId: string; projects: ProjectSummary[] }
+export type ProjectPage = z.infer<typeof projectPageSchema>;
+export interface ProjectDetail extends ProjectSummary {
+  userId: string;
+  pages?: Record<ProjectSection, ProjectPage>;
+  applications?: { name: string | null; message: string }[];
+}
+export interface ProjectPublication {
+  id: string;
+  name: string;
+  kind: ProjectKind;
+  studioName: string | null;
+  ended: boolean;
+  section: ProjectSection;
+  content: string;
+  revision: number;
+  linked: boolean;
+}
+export interface ProjectAccess {
+  userId: string;
+  participant: boolean;
+  canManage: boolean;
+  canJoin: boolean;
+  applied: boolean;
+}

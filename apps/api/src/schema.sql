@@ -263,3 +263,53 @@ CREATE TABLE IF NOT EXISTS studio_members (
   PRIMARY KEY (studio_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS studio_members_user ON studio_members(user_id);
+
+-- A project is owned by exactly one person or studio. Management never implies team participation.
+CREATE TABLE IF NOT EXISTS projects (
+  id uuid PRIMARY KEY,
+  name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 60),
+  kind text NOT NULL CHECK (kind IN ('game','web','tool','other')),
+  owner_id uuid REFERENCES users(id),
+  studio_id uuid REFERENCES studios(id),
+  member_mode text CHECK (member_mode IN ('automatic','free','approval','invite')),
+  external_mode text CHECK (external_mode IN ('free','approval','invite')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((owner_id IS NOT NULL AND studio_id IS NULL AND member_mode IS NULL AND external_mode IS NULL)
+      OR (owner_id IS NULL AND studio_id IS NOT NULL AND member_mode IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS projects_owner ON projects(owner_id);
+CREATE INDEX IF NOT EXISTS projects_studio ON projects(studio_id);
+CREATE TABLE IF NOT EXISTS project_participants (
+  project_id uuid NOT NULL REFERENCES projects(id),
+  user_id uuid NOT NULL REFERENCES users(id),
+  PRIMARY KEY(project_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS project_participants_user ON project_participants(user_id);
+CREATE TABLE IF NOT EXISTS project_pages (
+  project_id uuid NOT NULL REFERENCES projects(id),
+  section text NOT NULL CHECK (section IN ('intro','recruit')),
+  content text NOT NULL DEFAULT '',
+  published boolean NOT NULL DEFAULT false,
+  revision integer NOT NULL DEFAULT 0,
+  PRIMARY KEY(project_id, section),
+  CHECK (NOT published OR length(trim(content))>0)
+);
+CREATE TABLE IF NOT EXISTS project_applications (
+  project_id uuid NOT NULL REFERENCES projects(id),
+  user_id uuid NOT NULL REFERENCES users(id),
+  message text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(project_id, user_id)
+);
+
+-- DEC-0317: apply automatic participation only when this membership starts.
+CREATE OR REPLACE FUNCTION join_automatic_projects() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO project_participants(project_id,user_id)
+    SELECT p.id,NEW.user_id FROM projects p JOIN studios s ON s.id=p.studio_id
+    WHERE p.studio_id=NEW.studio_id AND s.ended_at IS NULL AND p.member_mode='automatic'
+    ON CONFLICT DO NOTHING;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER studio_project_enrolment AFTER INSERT ON studio_members
+FOR EACH ROW EXECUTE FUNCTION join_automatic_projects();

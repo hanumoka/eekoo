@@ -1,0 +1,182 @@
+import { randomUUID } from "node:crypto";
+import type { PoolClient } from "pg";
+import { z } from "zod";
+import {
+  newProjectSchema, projectApplicationSchema, projectPageSchema, projectSections,
+  type MyProjects, type ProjectAccess, type ProjectDetail, type ProjectPage, type ProjectPublication,
+  type ProjectSection, type ProjectSummary,
+} from "@zm/platform-contracts";
+import { ensure, hash, idSchema } from "./common.js";
+import { audit, one } from "./db.js";
+
+// Called inside the platform transaction. Only a published page can grant an outsider
+// access to a join action. No page text, applicant or account details in this query.
+async function visibleProjects(db: PoolClient, userId: string, id?: string, via?: ProjectSection) {
+  const rows = await db.query<ProjectSummary>(
+    `SELECT p.id,p.name,p.kind,
+       CASE WHEN s.id IS NOT NULL THEN json_build_object('id',s.id,'name',s.name,
+         'memberMode',p.member_mode,'externalMode',p.external_mode) END AS studio,
+       coalesce(p.owner_id=$1 OR m.role='admin',false) AS "canManage",
+       m.user_id IS NOT NULL AS member, me.user_id IS NOT NULL AS participant,
+       (SELECT count(*)::int FROM project_participants q WHERE q.project_id=p.id) AS "participantCount",
+       i.published AS intro,r.published AS recruit
+     FROM projects p
+       JOIN project_pages i ON i.project_id=p.id AND i.section='intro'
+       JOIN project_pages r ON r.project_id=p.id AND r.section='recruit'
+       LEFT JOIN users u ON u.id=p.owner_id
+       LEFT JOIN studios s ON s.id=p.studio_id
+       LEFT JOIN studio_members m ON m.studio_id=s.id AND m.user_id=$1
+       LEFT JOIN project_participants me ON me.project_id=p.id AND me.user_id=$1
+     WHERE ($2::uuid IS NULL OR p.id=$2)
+       AND s.ended_at IS NULL AND u.status IS DISTINCT FROM 'withdrawn'
+       AND (p.owner_id=$1 OR m.user_id IS NOT NULL OR me.user_id IS NOT NULL
+         OR ($3='intro' AND i.published) OR ($3='recruit' AND r.published))
+     ORDER BY p.created_at DESC,p.id`, [userId, id ?? null, via ?? null],
+  );
+  return rows.rows;
+}
+
+async function current(db: PoolClient, userId: string, id: string, via?: ProjectSection) {
+  const [project] = await visibleProjects(db, userId, id, via);
+  ensure(project && (!via || project[via]), 404, "PROJECT_NOT_FOUND", "프로젝트를 찾을 수 없습니다.");
+  return project;
+}
+
+export async function myProjects(db: PoolClient, userId: string): Promise<MyProjects> {
+  return { userId, projects: await visibleProjects(db, userId) };
+}
+
+export async function createProject(db: PoolClient, userId: string, body: unknown): Promise<ProjectSummary> {
+  const data = newProjectSchema.parse(body);
+  const team = data.owner === "studio" ? data : null;
+  if (team) {
+    const role = await one(db, `SELECT 1 FROM studio_members m JOIN studios s ON s.id=m.studio_id
+      WHERE m.studio_id=$1 AND m.user_id=$2 AND m.role='admin' AND s.ended_at IS NULL`, [team.studioId, userId]);
+    ensure(role, 403, "STUDIO_ADMIN_REQUIRED", "이 스튜디오의 관리자만 프로젝트를 만들 수 있습니다.");
+  }
+  const key = `project:create:${data.requestId}`;
+  const signature = hash(JSON.stringify(data));
+  const previous = await one<{ signature: string; result: { id: string } }>(db,
+    "SELECT signature,result FROM idempotency_results WHERE user_id=$1 AND key=$2", [userId, key]);
+  if (previous) {
+    ensure(previous.signature === signature, 409, "IDEMPOTENCY_CONFLICT", "다른 내용으로 처리한 요청입니다.");
+    return current(db, userId, previous.result.id);
+  }
+  const id = randomUUID();
+  await db.query(`INSERT INTO projects(id,name,kind,owner_id,studio_id,member_mode,external_mode)
+    VALUES($1,$2,$3,$4,$5,$6,$7)`, [id, data.name, data.kind, team ? null : userId,
+    team?.studioId ?? null, team?.memberMode ?? null, team?.external.allowed ? team.external.mode : null]);
+  await db.query("INSERT INTO project_pages(project_id,section) VALUES($1,'intro'),($1,'recruit')", [id]);
+  if (!team) {
+    await db.query("INSERT INTO project_participants(project_id,user_id) VALUES($1,$2)", [id, userId]);
+  } else if (team.memberMode === "automatic") {
+    await db.query(`INSERT INTO project_participants(project_id,user_id)
+      SELECT $1,user_id FROM studio_members WHERE studio_id=$2`, [id, team.studioId]);
+  }
+  await db.query("INSERT INTO idempotency_results(user_id,key,signature,result) VALUES($1,$2,$3,$4)",
+    [userId, key, signature, { id }]);
+  await audit(db, userId, "project.created", id);
+  return current(db, userId, id);
+}
+
+async function detail(db: PoolClient, userId: string, id: string): Promise<ProjectDetail> {
+  const project = await current(db, userId, id);
+  if (!project.canManage) return { userId, ...project };
+  const pages = await db.query<ProjectPage & { section: ProjectSection }>(dbPages, [id]);
+  const applications = await db.query<{ name: string | null; message: string }>(
+    `SELECT u.profile_name AS name,a.message FROM project_applications a
+     JOIN users u ON u.id=a.user_id WHERE a.project_id=$1 ORDER BY a.created_at DESC`, [id]);
+  const bySection = Object.fromEntries(pages.rows.map(({ section, ...page }) => [section, page]));
+  return { userId, ...project, pages: bySection as Record<ProjectSection, ProjectPage>, applications: applications.rows };
+}
+const dbPages = "SELECT section,content,published,revision FROM project_pages WHERE project_id=$1";
+
+async function savePage(db: PoolClient, userId: string, id: string, section: ProjectSection, body: unknown) {
+  const input = projectPageSchema.parse(body);
+  const project = await current(db, userId, id);
+  ensure(project.canManage, 403, "PROJECT_MANAGER_REQUIRED", "이 프로젝트를 관리하는 사람만 저장할 수 있습니다.");
+  const saved = await one<ProjectPage>(db,
+    `UPDATE project_pages SET content=$3, published=$4, revision=revision+1
+     WHERE project_id=$1 AND section=$2 AND revision=$5 RETURNING content,published,revision`,
+    [id, section, input.content, input.published, input.revision]);
+  ensure(saved, 409, "REVISION_CONFLICT");
+  await audit(db, userId, "project.page.saved", id, { section, published: input.published });
+  return saved;
+}
+
+export async function publicProjectPage(db: PoolClient, id: string, section: ProjectSection): Promise<ProjectPublication> {
+  const page = await one<ProjectPublication>(db, `SELECT p.id,p.name,p.kind,s.name AS "studioName",
+      s.ended_at IS NOT NULL AS ended, page.section,page.content,page.revision,
+      (other.published AND s.ended_at IS NULL) AS linked
+    FROM projects p
+      JOIN project_pages page ON page.project_id=p.id AND page.section=$2
+      JOIN project_pages other ON other.project_id=p.id AND other.section<>page.section
+      LEFT JOIN studios s ON p.studio_id=s.id LEFT JOIN users u ON p.owner_id=u.id
+    WHERE p.id=$1 AND page.published AND u.status IS DISTINCT FROM 'withdrawn'
+      AND (s.ended_at IS NULL OR page.section='intro')`, [id, section]);
+  ensure(page, 404, "PAGE_NOT_PUBLIC", "지금 볼 수 없는 글입니다.");
+  return page;
+}
+
+function canJoin(p: ProjectSummary): boolean {
+  return !p.participant && (p.member ? p.studio?.memberMode : p.studio?.externalMode) === "free";
+}
+
+async function access(db: PoolClient, userId: string, id: string, section: ProjectSection): Promise<ProjectAccess> {
+  const p = await current(db, userId, id, section);
+  const applied = await one(db, "SELECT 1 FROM project_applications WHERE project_id=$1 AND user_id=$2", [id, userId]);
+  return { userId, participant: p.participant, canManage: p.canManage, canJoin: canJoin(p), applied: !!applied };
+}
+
+async function join(db: PoolClient, userId: string, id: string, body: unknown) {
+  const { via } = z.object({ via: z.enum(projectSections).optional() }).strict().parse(body);
+  const p = await current(db, userId, id, via);
+  ensure(canJoin(p), 403, "FREE_JOIN_REQUIRED", "직접 참여할 수 있는 프로젝트가 아닙니다.");
+  await db.query("INSERT INTO project_participants(project_id,user_id) VALUES($1,$2)", [id, userId]);
+  await audit(db, userId, "project.joined", id);
+  return { participant: true };
+}
+
+// Applying for a role does not constitute a request for approval or change participation.
+async function apply(db: PoolClient, userId: string, id: string, body: unknown) {
+  const data = projectApplicationSchema.parse(body);
+  const p = await current(db, userId, id, "recruit");
+  ensure(!p.canManage && !p.participant, 403, "ALREADY_INVOLVED", "이미 이 프로젝트를 관리하거나 참여하고 있습니다.");
+  const page = await publicProjectPage(db, id, "recruit");
+  ensure(page.revision === data.revision, 409, "REVISION_CONFLICT");
+  const result = await db.query(`INSERT INTO project_applications(project_id,user_id,message)
+    VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, [id, userId, data.message]);
+  ensure(result.rowCount, 409, "ALREADY_APPLIED", "이미 지원했습니다.");
+  return { applied: true };
+}
+
+export async function projectRequest(db: PoolClient, userId: string, method: string, route: string[], body: unknown) {
+  if (!route.length) {
+    if (method === "GET") return myProjects(db, userId);
+    if (method === "POST") return createProject(db, userId, body);
+  } else {
+    const id = idSchema.parse(route[0]);
+    if (route.length === 1 && method === "GET") return detail(db, userId, id);
+    if (route.length === 2) {
+      if (method === "PUT") return savePage(db, userId, id, z.enum(projectSections).parse(route[1]), body);
+      if (method === "POST" && route[1] === "join") return join(db, userId, id, body);
+      if (method === "POST" && route[1] === "applications") return apply(db, userId, id, body);
+    }
+    if (route.length === 3 && method === "GET" && route[1] === "access")
+      return access(db, userId, id, z.enum(projectSections).parse(route[2]));
+  }
+  ensure(false, 404, "PROJECT_NOT_FOUND", "요청한 경로를 찾을 수 없습니다.");
+}
+
+export async function personalProjectCount(db: PoolClient, userId: string) {
+  const row = await one<{ count: number }>(db, "SELECT count(*)::int AS count FROM projects WHERE owner_id=$1", [userId]);
+  return row?.count ?? 0;
+}
+
+export async function withdrawFromProjects(db: PoolClient, userId: string, expected = 0) {
+  ensure(await personalProjectCount(db, userId) === expected, 409, "WITHDRAWAL_PROJECTS_CHANGED",
+    "개인 프로젝트 수가 바뀌었습니다. 탈퇴 화면을 다시 확인해 주세요.");
+  await db.query("DELETE FROM project_applications WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
+  await db.query("DELETE FROM project_participants WHERE user_id=$1", [userId]);
+  await db.query("UPDATE project_pages SET published=false WHERE project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
+}

@@ -11,6 +11,7 @@ import {
   appTypeSchema,
   checkCreatorName,
   profileNameSchema,
+  projectSections,
   trialAccountEmail,
   gameVersionInputSchema,
   GAME_ENTRY,
@@ -36,6 +37,7 @@ import { operatorGames, operatorMembers } from "./operator.js";
 import {
   createStudio, myStudios, renameStudio, studioEffects, withdrawalStudios, withdrawFromStudios,
 } from "./studios.js";
+import { personalProjectCount, projectRequest, publicProjectPage, withdrawFromProjects } from "./projects.js";
 import {
   checkImage,
   gameImagePath,
@@ -888,6 +890,8 @@ export class Platform {
       ensure(app, 404, "APP_NOT_FOUND");
       return app;
     }
+    if (method === "GET" && segments[0] === "projects" && segments.length === 3)
+      return publicProjectPage(db, at(1), z.enum(projectSections).parse(segments[2]));
     // DEC-0234: the public game list and game page need no login and return public fields only.
     if (method === "GET" && path === "/games")
       return publicGames(db, String(req.query.q ?? ""));
@@ -977,6 +981,8 @@ export class Platform {
       await db.query("UPDATE users SET profile_name=$1 WHERE id=$2", [profileName, a.id]);
       return { profileName };
     }
+    if (segments[0] === "me" && segments[1] === "projects")
+      return projectRequest(db, a.id, method, segments.slice(2), body);
     if (method === "GET" && path === "/me/studios") return myStudios(db, a.id);
     if (method === "POST" && path === "/me/studios") return createStudio(db, a.id, body);
     if (method === "PUT" && segments[0] === "me" && segments[1] === "studios" && segments.length === 3)
@@ -1970,10 +1976,12 @@ export class Platform {
       ensure(req.query.expectedUserId === undefined || req.query.expectedUserId === a.id, 409,
         "CURRENT_ACCOUNT_CHANGED", "로그인 계정이 바뀌었습니다. 현재 계정으로 다시 확인해 주세요.");
       const studios = await studioEffects(db, a.id);
+      const personalProjects = await personalProjectCount(db, a.id);
       // DEC-0272 4: the confirmation screen shows how many games the withdrawal deletes. Suspended
       // members reach this through the restricted session too (DEC-0272 7).
       return {
         ...(studios.length ? { studios } : {}),
+        ...(personalProjects ? { personalProjects } : {}),
         gamesToDelete:
           (
             await one<{ n: number }>(
@@ -1993,6 +2001,7 @@ export class Platform {
           // another tab is never deleted without being counted on the confirmation screen.
           gamesToDelete: z.number().int().nonnegative().optional(),
           studios: withdrawalStudios.optional(),
+          personalProjects: z.number().int().nonnegative().optional(),
         })
         .strict()
         .parse(body);
@@ -2018,6 +2027,7 @@ export class Platform {
       );
       ensure(receipt, 409, "WITHDRAWAL_RECEIPT_REQUIRED");
       await withdrawFromStudios(db, a.id, data.studios);
+      await withdrawFromProjects(db, a.id, data.personalProjects);
       // DEC-0272 2-3: the withdrawal deletes every personal game regardless of publication status.
       const games = await withdrawalGames(db, a.id);
       ensure(

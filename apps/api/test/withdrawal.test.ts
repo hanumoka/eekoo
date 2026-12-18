@@ -9,6 +9,7 @@ import pg from 'pg';
 import { createZip } from '@zm/cli';
 import { GAME_BUNDLE_LIMITS,type AppSessionView,type UserView,type WithdrawalPreview } from '@zm/platform-contracts';
 import type { MyStudios, StudioView } from '@zm/platform-contracts';
+import type { MyProjects, ProjectDetail, ProjectSummary } from '@zm/platform-contracts';
 import { Database } from '../src/db.js';
 import { workOnce } from '../src/worker.js';
 import { secret } from '../src/common.js';
@@ -216,6 +217,94 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.deepEqual(new Set((await list(owner)).studios.map(s => s.id)), new Set([second.id, third.id]));
       assert.notEqual((await alice.login('alice')).id, member.id);
       assert.deepEqual((await list(alice)).studios, []);
+    });
+    await t.test('개인·스튜디오 운영, 참여, 두 공개 글과 지원은 프로젝트마다 독립적이다', async () => {
+      const person = await alice.ok<UserView>('/me');
+      const other = await owner.ok<UserView>('/me');
+      const endpoint = '/me/projects';
+      const input = { name: '  열쇠와 문  ', kind: 'game', owner: 'personal', requestId: randomUUID() };
+      assert.equal((await guest.call(endpoint, 'POST', input)).status, 401);
+      for (const extra of [{ ownerId: other.id }, { memberMode: 'automatic' }, { name: ' ' }, { name: '가'.repeat(61) }])
+        assert.equal((await alice.call(endpoint, 'POST', { ...input, ...extra })).status, 400);
+      const [p, retry] = await Promise.all([alice.ok<ProjectSummary>(endpoint, 'POST', input),
+        alice.ok<ProjectSummary>(endpoint, 'POST', input)]);
+      assert.equal(p.id, retry.id);
+      assert.equal(p.studio, null);
+      assert.equal(p.name, '열쇠와 문');
+      assert.equal(p.participant, true);
+      assert.equal((await alice.call(endpoint, 'POST', { ...input, name: '다른 일' })).status, 409);
+      assert.equal((await alice.ok<MyStudios>('/me/studios')).studios.length, 0);
+      const privatePath = endpoint + '/' + p.id;
+      const pub = '/projects/' + p.id;
+      assert.equal((await owner.call(privatePath)).status, 404);
+      const publish = { content: '함께 그릴 분을 찾습니다.', published: true, revision: 0 };
+      await alice.ok(privatePath + '/intro', 'PUT', { ...publish, published: false, content: '내부 메모' });
+      await alice.ok(privatePath + '/recruit', 'PUT', publish);
+      assert.equal((await guest.call(pub + '/intro')).status, 404);
+      const ad = await guest.ok(pub + '/recruit');
+      assert.equal(ad.linked, false);
+      assert.equal(ad.content, publish.content);
+      const apply = { message: '배경을 그리겠습니다.', revision: 1 };
+      assert.equal((await guest.call(privatePath + '/applications', 'POST', apply)).status, 401);
+      await owner.ok(privatePath + '/applications', 'POST', apply);
+      assert.equal((await owner.call(privatePath + '/applications', 'POST', apply)).status, 409);
+      assert.deepEqual(await guest.ok(pub + '/recruit'), ad);
+      const own = await alice.ok<ProjectDetail>(privatePath);
+      assert.equal(own.applications?.[0]?.message, apply.message);
+      assert.equal(own.participantCount, 1);
+      assert.equal((await owner.call(privatePath)).status, 404);
+      assert.equal((await owner.call(privatePath + '/join', 'POST', { via: 'recruit' })).status, 403);
+      assert.equal((await alice.call(privatePath + '/intro', 'PUT', publish)).status, 409);
+      await alice.ok(privatePath + '/intro', 'PUT', { ...publish, revision: 1, content: '두 사람이 푸는 퍼즐' });
+      assert.equal((await guest.ok(pub + '/intro')).linked, true);
+      await alice.ok(privatePath + '/recruit', 'PUT', { ...publish, revision: 1, published: false });
+      assert.equal((await guest.ok(pub + '/intro')).linked, false);
+      assert.equal((await guest.call(pub + '/recruit')).status, 404);
+      assert.equal((await owner.call(privatePath + '/applications', 'POST', apply)).status, 404);
+
+      const studio = await alice.ok<StudioView>('/me/studios', 'POST', { name: '작업실', requestId: randomUUID() });
+      const team = { ...input, requestId: randomUUID(), owner: 'studio', studioId: studio.id };
+      assert.equal((await owner.call(endpoint, 'POST', team)).status, 403);
+      for (const external of [{ allowed: true }, { allowed: true, mode: 'automatic' }, { allowed: false, mode: 'free' }])
+        assert.equal((await alice.call(endpoint, 'POST', { ...team, external })).status, 400);
+      const first = await alice.ok<ProjectSummary>(endpoint, 'POST', team);
+      assert.equal(first.studio?.memberMode, 'free');
+      assert.equal(first.studio?.externalMode, null);
+      assert.equal(first.participantCount, 0);
+      const teamPath = endpoint + '/' + first.id;
+      await alice.ok(teamPath + '/recruit', 'PUT', publish);
+      assert.equal((await guest.ok(pub + '/intro')).linked, false);
+      assert.equal((await owner.call(teamPath + '/join', 'POST', { via: 'recruit' })).status, 403);
+      const auto = await alice.ok<ProjectSummary>(endpoint, 'POST', { ...team, requestId: randomUUID(), memberMode: 'automatic' });
+      assert.equal(auto.participantCount, 1);
+      const open = await alice.ok<ProjectSummary>(endpoint, 'POST', {
+        ...team, requestId: randomUUID(), memberMode: 'invite', external: { allowed: true, mode: 'free' },
+      });
+      await alice.ok(endpoint + '/' + open.id + '/intro', 'PUT', publish);
+      await owner.ok(endpoint + '/' + open.id + '/join', 'POST', { via: 'intro' });
+      assert.equal((await owner.ok<ProjectDetail>(endpoint + '/' + open.id)).member, false);
+      assert.equal((await owner.ok<MyStudios>('/me/studios')).studios.some(t => t.id === studio.id), false);
+      await db.pool.query("INSERT INTO studio_members(studio_id,user_id,role) VALUES($1,$2,'member')", [studio.id, other.id]);
+      assert.equal((await owner.call(endpoint, 'POST', team)).status, 403);
+      assert.equal((await owner.call(teamPath + '/recruit', 'PUT', publish)).status, 403);
+      assert.equal((await owner.ok<ProjectDetail>(teamPath)).pages, undefined);
+      const projects = (await owner.ok<MyProjects>(endpoint)).projects;
+      assert.equal(projects.find(t => t.id === first.id)?.participant, false);
+      assert.equal(projects.find(t => t.id === auto.id)?.participant, true);
+      await owner.ok(teamPath + '/join', 'POST', {});
+      assert.equal((await owner.ok<ProjectDetail>(teamPath)).participant, true);
+      assert.equal((await alice.ok<ProjectDetail>(teamPath)).participant, false);
+
+      await db.pool.query('DELETE FROM studio_members WHERE studio_id=$1 AND user_id=$2', [studio.id, other.id]);
+      const preview = await alice.ok<WithdrawalPreview>('/me/withdrawal');
+      assert.equal(preview.personalProjects, 1);
+      assert.equal((await withdraw(alice, { studios: preview.studios })).result.data.code, 'WITHDRAWAL_PROJECTS_CHANGED');
+      assert.equal((await withdraw(alice, { ...preview })).result.status, 200);
+      assert.equal((await guest.call(pub + '/intro')).status, 404);
+      assert.equal((await guest.call('/projects/' + first.id + '/recruit')).status, 404);
+      assert.equal((await guest.ok('/projects/' + open.id + '/intro')).ended, true);
+      assert.equal((await owner.call(teamPath)).status, 404);
+      assert.equal((await db.pool.query('SELECT 1 FROM project_participants WHERE user_id=$1', [person.id])).rowCount, 0);
     });
   }finally{
     child.kill('SIGTERM');await new Promise<void>(resolve=>{if(child.exitCode!==null)resolve();else{child.once('exit',()=>resolve());setTimeout(()=>{child.kill('SIGKILL');resolve();},3000).unref();}});

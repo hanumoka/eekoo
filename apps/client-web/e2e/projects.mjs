@@ -1,0 +1,101 @@
+// Run only through scripts/platform-web-check.mjs. Every browser has its own session.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const origin = process.env.ZM_WEB_URL;
+assert.equal(origin, 'http://localhost:14600');
+const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL ?? 'msedge' });
+const button = (p, name) => p.getByRole('button', { name, exact: true });
+const errors = [];
+async function login(subject, next = '/profile') {
+  const page = await browser.newPage({ baseURL: origin, viewport: { width: 1440, height: 900 } });
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/login?' + new URLSearchParams({ next }));
+  await page.getByRole('combobox', { name: '시험 사용자', exact: true }).selectOption(subject);
+  await page.getByRole('combobox', { name: '모의 로그인 제공자', exact: true }).selectOption('google');
+  await page.getByRole('checkbox').check();
+  await button(page, '모의 로그인').click();
+  await page.waitForURL(u => u.pathname === next);
+  return page;
+}
+const link = (p, name) => p.getByRole('link', { name, exact: true });
+const check = (p, name) => p.getByRole('checkbox', { name, exact: true });
+async function openProject(p, name) {
+  const input = p.getByLabel('프로젝트 이름', { exact: true });
+  await input.fill('가'.repeat(61));
+  assert.ok(await button(p, '프로젝트 만들기').isDisabled());
+  await input.fill(name);
+  await button(p, '프로젝트 만들기').click();
+  await p.getByRole('heading', { name, exact: true }).waitFor();
+  return new URL(p.url()).pathname;
+}
+try {
+  const owner = await login('alice', '/my/projects');
+  await link(owner, '프로젝트 만들기').click();
+  const personal = await openProject(owner, '열쇠와 문');
+  const intro = owner.locator('#intro');
+  await intro.fill('아직 공개하지 않은 퍼즐');
+  await button(owner, '프로젝트 소개 저장').click();
+  await owner.getByText('프로젝트 소개를 저장했습니다.').waitFor();
+  await owner.getByRole('button', { name: /^모집 글/ }).click();
+  await owner.locator('#recruit').fill('방을 그릴 동료를 찾아요.');
+  await check(owner, '모집 글 공개').check();
+  await button(owner, '모집 글 저장').click();
+  const recruit = await link(owner, '모집 글 보기').getAttribute('href');
+  const guest = await browser.newPage({ baseURL: origin });
+  await guest.goto(recruit);
+  await guest.getByText('방을 그릴 동료를 찾아요.').waitFor();
+  assert.equal(await link(guest, '프로젝트 소개 보기').count(), 0);
+  assert.equal((await guest.request.get('/v1' + recruit.replace('/recruit', '/intro'))).status(), 404);
+  const applicant = await login('bob', recruit);
+  await applicant.setViewportSize({ width: 390, height: 844 });
+  await applicant.locator('#pr-message').fill('첫 방의 배경을 그리겠습니다.');
+  await button(applicant, '지원 보내기').click();
+  await applicant.getByText('지원을 보냈습니다.', { exact: true }).waitFor();
+  assert.equal((await applicant.request.get('/v1' + personal.replace('/my/', '/me/'))).status(), 404);
+  await owner.reload();
+  await owner.getByText('첫 방의 배경을 그리겠습니다.').waitFor();
+  assert.equal(await intro.inputValue(), '아직 공개하지 않은 퍼즐');
+  await intro.fill('두 사람이 함께 푸는 퍼즐');
+  await check(owner, '프로젝트 소개 공개').check();
+  await button(owner, '프로젝트 소개 저장').click();
+  await link(owner, '소개 보기').waitFor();
+  await guest.reload();
+  await link(guest, '프로젝트 소개 보기').click();
+  await guest.getByText('두 사람이 함께 푸는 퍼즐').waitFor();
+  assert.equal(await link(guest, '모집 글 보기').getAttribute('href'), recruit);
+  assert.ok(!(await guest.locator('main').innerText()).includes('첫 방의 배경'));
+  await owner.goto('/profile');
+  await button(owner, '스튜디오 만들기').click();
+  const team = '보랏빛 작업실';
+  await owner.getByRole('textbox', { name: '스튜디오 이름' }).fill(team);
+  await button(owner, '만들기').click();
+  await button(owner, team + ' 이름 변경').waitFor();
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.goto('/my/projects/new');
+  await owner.getByLabel('운영 주체').selectOption({ label: team });
+  assert.equal(await owner.getByLabel('스튜디오 구성원 참여 방식').inputValue(), 'free');
+  const external = check(owner, '스튜디오 외부 참여 허용');
+  assert.ok(!(await external.isChecked()));
+  await external.check();
+  assert.equal(await owner.getByLabel('외부 참여 방식').inputValue(), 'approval');
+  await owner.getByLabel('외부 참여 방식').selectOption('free');
+  const project = await openProject(owner, '별빛 지도');
+  await owner.getByText('미참여', { exact: true }).waitFor();
+  await button(owner, '참여하기').click();
+  await owner.getByText('참여 중', { exact: true }).waitFor();
+  await intro.fill('함께 별자리를 그려요.');
+  await check(owner, '프로젝트 소개 공개').check();
+  await button(owner, '프로젝트 소개 저장').click();
+  await applicant.goto(await link(owner, '소개 보기').getAttribute('href'));
+  await button(applicant, '참여하기').click();
+  await link(applicant, '내 프로젝트에서 보기').click();
+  await applicant.getByText('외부 참여자 · 참여 중', { exact: true }).waitFor();
+  assert.equal(new URL(applicant.url()).pathname, project);
+  assert.equal(await applicant.locator('textarea').count(), 0);
+  assert.equal(await applicant.evaluate(() => document.documentElement.scrollWidth), 390);
+  assert.deepEqual(errors, []);
+  process.stdout.write('PASS 개인·스튜디오 프로젝트, 비공개 초안, 소개와 모집 간 이동, 지원, 내부·외부 자유 참여\n');
+} finally {
+  await browser.close();
+}

@@ -11,6 +11,10 @@ export type Route =
   | { name: "list" }
   | { name: "game"; id: string }
   | { name: "play"; id: string }
+  | { name: "projects" }
+  | { name: "new-project" }
+  | { name: "project"; id: string }
+  | { name: "publication"; id: string; section: "intro" | "recruit" }
   | { name: "my-games" }
   | { name: "new-game" }
   | { name: "new-version"; id: string }
@@ -40,6 +44,13 @@ export function parseRoute(pathname: string, search = ""): Route {
   if (parts[0] === "login" && parts.length === 1)
     return { name: "login", next: safeNext(new URLSearchParams(search).get("next")) };
   if (parts[0] === "account" && parts.length === 1) return { name: "account" };
+  if (parts[0] === "my" && id === "projects") {
+    if (parts.length === 2) return { name: "projects" };
+    if (parts.length === 3 && parts[2] === "new") return { name: "new-project" };
+    if (parts.length === 3 && parts[2] && segmentPattern.test(parts[2])) return { name: "project", id: parts[2] };
+  }
+  if (parts[0] === "projects" && segmentPattern.test(id) && parts.length === 3 &&
+      (parts[2] === "intro" || parts[2] === "recruit")) return { name: "publication", id, section: parts[2] };
   if (parts[0] === "profile" && parts.length === 1) return { name: "profile" };
   if ((parts[0] === "operator" || parts[0] === "admin") && parts.length === 1) return { name: "operator" };
   if (parts[0] === "games" && segmentPattern.test(id)) {
@@ -61,6 +72,10 @@ export const paths = {
   list: (): string => "/",
   game: (id: string): string => `/games/${encodeURIComponent(id)}`,
   play: (id: string): string => `/games/${encodeURIComponent(id)}/play`,
+  projects: (): string => "/my/projects",
+  newProject: (): string => "/my/projects/new",
+  project: (id: string): string => `/my/projects/${encodeURIComponent(id)}`,
+  publication: (id: string, section: "intro" | "recruit"): string => `/projects/${encodeURIComponent(id)}/${section}`,
   myGames: (): string => "/my/games",
   newGame: (): string => "/my/games/new",
   newVersion: (id: string): string => `/my/games/${encodeURIComponent(id)}/versions/new`,

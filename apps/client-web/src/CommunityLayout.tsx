@@ -24,8 +24,10 @@ export function CommunityLayout({
   children: ReactNode;
 }): React.JSX.Element {
   const inGames = route.name === "list" || route.name === "game";
+  const projects = route.name === "projects" || route.name === "new-project" || route.name === "project";
   return (
-    <div className={route.name === "profile" ? "community is-profile" : "community"}>
+    <div className={projects || route.name === "publication" ? "community is-profile is-projects"
+      : route.name === "profile" ? "community is-profile" : "community"}>
       <a className="skip-link" href="#community-main">본문으로 건너뛰기</a>
       <header className="community-header">
         <Link to={paths.list()} className="community-logo"><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />Eekoo</Link>
@@ -33,10 +35,11 @@ export function CommunityLayout({
           <Link to={paths.list()} ariaCurrent={inGames}>게임</Link>
         </nav>
         <div className="community-account">
-          <Link to={paths.preview()}>새 화면 미리보기</Link>
+          <Link to={paths.preview()}><span className="preview-prefix">새 화면 </span>미리보기</Link>
           {busy && <span role="status" className="muted">처리 중…</span>}
           {!ready ? null : user ? (
             <>
+              <Link to={paths.projects()} ariaCurrent={projects}>내 프로젝트</Link>
               <Link to={paths.myGames()} ariaCurrent={route.name === "my-games"}>내 게임</Link>
               {user.operator && <a href={paths.admin()}>운영</a>}
               <Link to={paths.profile()} ariaCurrent={route.name === "profile"}>내 프로필</Link>

@@ -19,7 +19,8 @@ import { GamePlay } from "./GamePlay";
 import { MyGames } from "./MyGames";
 import { GameUpload } from "./GameUpload";
 import { MemberProfile } from "./MemberProfile";
-import { Link, navigate, paths, rememberReturn, takeReturn, useRoute } from "@zm/ui/router";
+import { Projects } from "./Projects";
+import { currentPath, Link, navigate, paths, rememberReturn, takeReturn, useRoute } from "@zm/ui/router";
 const Preview = lazy(() => import("./preview/Preview"));
 
 /**
@@ -252,6 +253,8 @@ export function App(): React.JSX.Element {
       switch (route.name) {
         case "list": return <GameList revision={revision} />;
         case "game": return <GamePage key={route.id} id={route.id} user={user} revision={revision} onCopied={setMessage} />;
+        case "projects": case "new-project": case "project": case "publication":
+          return <Projects key={`${user?.id}:${currentPath()}`} route={route} {...common} ready={ready} />;
         case "my-games": return <MyGames {...common} />;
         case "new-game": return <GameUpload key="new" user={user} busy={busy} run={run} />;
         case "new-version": return <GameUpload key={route.id} gameId={route.id} user={user} busy={busy} run={run} />;

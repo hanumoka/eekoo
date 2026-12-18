@@ -17,6 +17,17 @@
 
 2026-11-06 추가: 기본앱 제공과 개인 웹 작업공간의 범위는 [ADR-0048](../02-decisions/0048-default-apps-and-web-workspace.md)을 따른다.
 
+## 개인과 스튜디오가 프로젝트를 열 때
+
+로컬 시험 서버와 모의 로그인을 준비한다. 아래 과정은 실제로 시험 DB에 글을 남긴다. 데이터가 남지 않는 자동 시험은 `node scripts/platform-web-check.mjs projects`로 실행한다.
+
+1. 일반 회원으로 로그인해 [내 프로젝트](http://localhost:4300/my/projects)에서 ‘프로젝트 만들기’를 누른다. ‘개인’을 선택하고 종류와 이름을 정한다. 스튜디오를 만들지 않아도 된다.
+2. 소개는 비공개로 저장한다. ‘모집 글’을 열어 할 일을 쓴 뒤 ‘모집 글 공개’를 선택하고 저장한다. ‘주소 복사’로 얻은 링크를 시크릿 창에서 열면 모집 글만 보인다.
+3. 시크릿 창에서 다른 회원으로 로그인해 지원한다. 원래 창을 새로고침하면 ‘받은 지원’에 글이 보인다. 지원자는 아직 참여자가 아니다. 소개도 공개하면 두 글 사이를 오갈 수 있다.
+4. ‘내 프로필’에서 스튜디오를 만든 뒤 새 프로젝트의 운영 주체로 선택한다. 기본 설정으로 만들면 관리자에게도 ‘미참여’가 보인다. ‘참여하기’를 누르면 ‘참여 중’으로 바뀐다. 외부 참여를 처음 허용할 때는 승인제가 선택된다.
+
+승인제와 초대제는 조건만 저장한다. 참여 방식 변경, 승인·초대 처리, 지원자와의 대화, 기존 게임 연결과 검색은 아직 제공하지 않는다. 다른 사람이 먼저 수정했다면 작성 중인 내용을 복사한 뒤 최신 글을 불러온다. 공개 링크가 열리지 않으면 해당 글을 공개했는지, 팀 활동이 끝났는지 확인한다.
+
 ## 기본앱과 카테고리 확인
 
 전제: 로컬 플랫폼과 DB가 실행 중이고 지정할 앱이 정상 검수·공개되어 있어야 한다. 실제 메모장을 새 앱으로 재등록하지 않는다.
@@ -126,7 +137,7 @@ Android 시험 환경은 [Android 안내](../../apps/android/README.md)를 따�
 
 전제: `pnpm install`과 `pnpm platform:setup`, 클라이언트 14600·Admin 14602·API 14610·자산 14611·개발 메일함 14612 포트가 비어 있어야 한다. 기본 브라우저는 Windows의 Edge이며 Linux에서는 `pnpm --filter @zm/client-web exec playwright install --with-deps chromium` 후 `PLAYWRIGHT_CHANNEL=chromium`을 환경변수로 지정한다.
 
-1. `pnpm test:web-flows`를 실행한다. 부분 확인은 `node scripts/platform-web-check.mjs` 뒤에 `studios`, `external-deletion`, `moderation`, `runner-lifecycle`, `desktop`, `desktop-icons`, `email-auth` 중 하나를 지정한다.
+1. `pnpm test:web-flows`를 실행한다. 부분 확인은 `node scripts/platform-web-check.mjs` 뒤에 `studios`, `projects`, `external-deletion`, `moderation`, `runner-lifecycle`, `desktop`, `desktop-icons`, `email-auth` 중 하나를 지정한다.
 2. 도구는 trial 컨테이너의 소유 label을 확인하고 무작위 `zmwebui_` DB·임시 파일·자기 서버를 만든다. 기존 `zmtrial`·`.trial/files`를 초기화하지 않는다. 외부 삭제 8개·검수 표본 5개·실행 화면 2개 확인을 같은 전용 환경에서 실행한다. 마지막 시험은 실제 FE와 합성 HTTP 응답으로 초기 실행 40회와 후속 문서 이동을 확인한다.
 3. `apps/client-web/e2e-out/`의 실행별 `result.json`과 스크린샷을 확인한다. 조회 자격은 스크린샷에서 가리고 원문 오류 로그를 출력하지 않는다. CI는 결과 JSON만 보관한다.
 

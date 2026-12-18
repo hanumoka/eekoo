@@ -1,5 +1,6 @@
 import { z } from "zod";
 export * from "./workspace.js";
+export * from "./projects.js";
 
 export const appTypeSchema = z.enum(["default", "developer"]);
 export const appCategories = ["productivity", "education", "tools", "games"] as const;
@@ -199,6 +200,7 @@ export interface WithdrawalPreview {
   gamesToDelete: number;
   /** Omitted for members who do not belong to any studio. */
   studios?: StudioWithdrawal[];
+  personalProjects?: number;
 }
 export interface StudioView {
   id: string;
