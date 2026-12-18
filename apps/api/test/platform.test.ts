@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import pg,{type PoolClient} from 'pg';
 import { createZip } from '@zm/cli';
-import { NO_PAYMENTS_OR_ADS_TEXT_VERSION,RIGHTS_TEXT_VERSION,type AppSessionView,type GameReviewSettingView,type GameBundleLimits,type UserView } from '@zm/platform-contracts';
+import { NO_PAYMENTS_OR_ADS_TEXT_VERSION,RIGHTS_TEXT_VERSION,type AppSessionView,type GameReviewSettingView,type GameBundleLimits,type ProjectSearchItem,type UserView } from '@zm/platform-contracts';
 import { Database } from '../src/db.js';
 import { workOnce } from '../src/worker.js';
 import { hash,secret } from '../src/common.js';
@@ -342,7 +342,7 @@ test('PostgreSQL + 실제 HTTP 정책 및 실패 경계 (실제 OAuth 네트워�
       const other = await bob.ok<{id:string}>('/me/projects','POST',{owner:'personal',name:'두 번째 방',kind:'game',requestId:randomUUID()});
       const draft = {content:'두 사람이 푸는 퍼즐',published:false,revision:0};
       await alice.ok(path+'/intro','PUT',draft);
-      const search=async(q:string)=>guest.ok<Array<{id:string;game:{id:string;name:string}|null}>>('/projects?'+new URLSearchParams({q}));
+      const search=async(q:string)=>guest.ok<ProjectSearchItem[]>('/projects?'+new URLSearchParams({q}));
       assert.deepEqual(await search('두 사람'),[]);
       assert.equal((await bob.call('/me/projects/'+other.id+'/game','PUT',{gameId:older.id,revision:0})).status,409);
       assert.equal((await guest.call(path+'/game','PUT',{gameId:older.id,revision:0})).status,401);
