@@ -58,7 +58,8 @@ try {
   await button(team, '프로젝트 만들기').click();
   const find = link(team, '동료 찾아 제안하기');
   await find.waitFor();
-  const detail = new URL(team.url()).pathname.replace('/my/', '/v1/me/');
+  const projectPath = new URL(team.url()).pathname;
+  const detail = projectPath.replace('/my/', '/v1/me/');
   await find.click();
   const search = team.getByRole('search');
   await search.getByLabel('활동명 또는 맡고 싶은 일').fill('피아노');
@@ -78,7 +79,9 @@ try {
   await team.setViewportSize({ width: 320, height: 760 });
   await capture(team, 'small');
   await button(team, '제안 보내기').click();
-  await text(team, proposal).waitFor();
+  // The textarea can still match the proposal text while the POST is in flight.
+  await team.waitForURL(url => url.pathname.startsWith(projectPath + '/proposals/'));
+  await text(team.locator('.pr-origin'), proposal).waitFor();
   const thread = new URL(team.url()).pathname;
   assert.match(thread, /\/proposals\//);
   assert.equal((await guest.request.get(thread.replace('/my/', '/v1/me/'))).status(), 401);
@@ -99,11 +102,11 @@ try {
   await button(composer, '참여 신청').waitFor();
   await composer.getByRole('textbox', { name: '답장', exact: true }).fill(reply);
   await button(composer, '답장 보내기').click();
-  await text(composer, reply).waitFor();
+  await text(composer.getByRole('list', { name: '주고받은 답장' }), reply).waitFor();
   assert.equal((await composer.request.get(detail)).status(), 404);
   await capture(composer, 'thread');
   await button(team, '새로고침').click();
-  await text(team, reply).waitFor();
+  await text(team.getByRole('list', { name: '주고받은 답장' }), reply).waitFor();
   assert.equal(await button(team, '참여 승인').count(), 0);
   await button(composer, '참여 신청').click();
   await text(composer, '참여 승인 대기 중').waitFor();
