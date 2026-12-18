@@ -13,23 +13,24 @@ function SentAt({ value }: { value: string }) {
   return <time dateTime={value} title={new Date(value).toLocaleString("ko-KR")}>{timestamp.format(new Date(value))}</time>;
 }
 
-export function ApplicationLink({ entry, projectId, title, context }: {
-  entry: ApplicationSummary; projectId: string; title: string; context?: string;
+export function ApplicationLink({ entry, projectId, title, context, proposal }: {
+  entry: ApplicationSummary; projectId: string; title: string; context?: string; proposal?: boolean;
 }) {
-  return <Link to={paths.application(projectId, entry.id)} className="pr-response">
+  return <Link to={proposal ? paths.proposal(projectId, entry.id) : paths.application(projectId, entry.id)} className="pr-response">
     <span><strong>{title}</strong>{context && <small>{context}</small>}<SentAt value={entry.createdAt} /></span>
     <p>{entry.message}</p>
-    <span className="pr-response-action">지원 대화 보기<IconChevronRight size={16} />
-      {entry.lastFrom && <small>답장 {entry.replyCount}개 · {entry.lastFrom === "manager" ? "모집자" : "지원자"}가 마지막으로 답함</small>}
+    <span className="pr-response-action">{proposal ? "제안" : "지원"} 대화 보기<IconChevronRight size={16} />
+      {entry.lastFrom && <small>답장 {entry.replyCount}개 · {entry.lastFrom === "manager" ? "모집자" : proposal ? "받은 사람" : "지원자"}의 답장</small>}
     </span>
   </Link>;
 }
 
 // Mounted once per URL and signed-in account. Never keep private messages in browser storage.
-export function ApplicationConversation({ userId, projectId, applicationId, busy, run, revision }: {
-  userId: string; projectId: string; applicationId: string; busy: boolean; run: RunAction; revision: number;
+export function ApplicationConversation({ userId, projectId, threadId, proposal, busy, run, revision }: {
+  userId: string; projectId: string; threadId: string; proposal: boolean; busy: boolean; run: RunAction; revision: number;
 }) {
-  const path = `/me/projects/${projectId}/applications/${applicationId}`;
+  const path = `/me/projects/${projectId}/${proposal ? "proposals" : "applications"}/${threadId}`;
+  const label = proposal ? "제안" : "지원";
   const [thread, setThread] = useState<ApplicationDiscussion>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -88,12 +89,12 @@ export function ApplicationConversation({ userId, projectId, applicationId, busy
   }
 
   const manager = thread?.side === "manager";
-  const back = <Link className="pr-back" to={manager ? paths.project(projectId) : paths.projects()}>
-    <IconArrowLeft size={18} />{manager ? "받은 지원" : "내 프로젝트"}</Link>;
+  const back = <Link className="pr-back" to={manager ? paths.project(projectId) : proposal ? paths.activity() : paths.projects()}>
+    <IconArrowLeft size={18} />{manager ? (proposal ? "보낸 제안" : "받은 지원") : proposal ? "내 활동" : "내 프로젝트"}</Link>;
   if (!thread) return <div className="pr pr-talk">{back}
     {error ? <div className="pr-actions"><span role="alert">{error}</span>
       <button disabled={loading} onClick={() => setRefresh(n => n + 1)}>다시 시도</button></div>
-      : <p role="status">지원 대화를 불러오는 중입니다.</p>}
+      : <p role="status">{label} 대화를 불러오는 중입니다.</p>}
   </div>;
 
   const applicant = thread.name || "활동명 미설정";
@@ -103,24 +104,26 @@ export function ApplicationConversation({ userId, projectId, applicationId, busy
   return <article className="pr pr-talk">
     {back}
     <div className="pr-title">
-      <span className="pr-private"><IconLock size={16} />지원 대화</span>
+      <span className="pr-private"><IconLock size={16} />{label} 대화</span>
       <button className="pr-refresh" disabled={loading || busy} onClick={() => setRefresh(n => n + 1)}>
         <IconRefresh size={17} />새로고침</button>
     </div>
     <h1>{thread.projectName}</h1>
-    <p>{manager ? "지원자" : "모집자"} · {partner} {thread.recruiting
-      ? <Link to={paths.publication(projectId, "recruit")}>모집 글 보기</Link> : " · 모집 마감"}</p>
+    <p>{manager ? (proposal ? "받은 사람" : "지원자") : "모집자"} · {partner}{" "}
+      {proposal && thread.intro && <Link to={paths.publication(projectId, "intro")}>소개 보기</Link>}{" "}
+      {thread.recruiting ? <Link to={paths.publication(projectId, "recruit")}>모집 글 보기</Link> : !proposal && " · 모집 마감"}</p>
     <section className="pr-origin">
-      <div><h2>{manager ? "받은 지원" : "보낸 지원"}</h2><SentAt value={thread.createdAt} /></div>
+      <div><h2>{manager === proposal ? "보낸" : "받은"} {label}</h2><SentAt value={thread.createdAt} /></div>
       <p>{thread.message}</p>
     </section>
-    <ParticipationControl participation={thread.participation} manager={manager} source={{ applicationId }}
+    <ParticipationControl participation={thread.participation} manager={manager}
+      source={proposal ? { proposalId: threadId } : { applicationId: threadId }}
       projectId={projectId} busy={busy || loading} run={run} />
     {first > 1 && <button className="pr-older" disabled={loading || busy}
       onClick={() => void earlier(first)}>이전 답장 보기 ({first - 1})</button>}
     {thread.replies.length > 0 && <ol className="pr-thread" ref={history} aria-label="주고받은 답장" tabIndex={0}>
       {thread.replies.map(r => <li key={r.position} className={r.side === thread.side ? "own" : ""}>
-        <div><strong>{r.side === "manager" ? "모집자" : manager ? "지원자" : "나"}</strong>
+        <div><strong>{r.side === "manager" ? "모집자" : !manager ? "나" : proposal ? "받은 사람" : "지원자"}</strong>
           <SentAt value={r.createdAt} /></div>
         <p>{r.message}</p>
       </li>)}
@@ -141,7 +144,7 @@ export function ApplicationConversation({ userId, projectId, applicationId, busy
         onChange={e => { setDraft(e.target.value); setRequestId(crypto.randomUUID()); }} />
       {draft && !parsed.success && <p role="alert">{parsed.error.issues[0]?.message}</p>}
       <div className="pr-submit">
-        <small>지원자와 모집자만 봅니다. 답장으로 합류가 확정되지는 않습니다.</small>
+        <small>{proposal ? "제안을 받은 사람과 프로젝트 관리자만 봅니다." : "지원자와 모집자만 봅니다."} 답장으로 합류가 확정되지는 않습니다.</small>
         <button className="primary" disabled={busy || !parsed.success}><IconSend size={18} />답장 보내기</button>
       </div>
     </form>

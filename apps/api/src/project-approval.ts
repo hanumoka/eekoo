@@ -29,13 +29,14 @@ export async function participation(db: PoolClient, projectId: string, userId: s
 export async function myJoinRequests(db: PoolClient, userId: string) {
   return (await db.query<MyJoinRequest>(
     `SELECT r.id,p.id AS "projectId",p.name AS "projectName",s.name AS "studioName",r.status AS state,
-       a.id AS "applicationId",CASE WHEN intro.published THEN 'intro' WHEN recruit.published THEN 'recruit' END AS via
+       a.id AS "applicationId",pr.id AS "proposalId",CASE WHEN intro.published THEN 'intro' WHEN recruit.published THEN 'recruit' END AS via
      FROM (SELECT DISTINCT ON (project_id) * FROM project_join_requests WHERE user_id=$1
            ORDER BY project_id,created_at DESC,id DESC) r
      JOIN projects p ON p.id=r.project_id JOIN studios s ON s.id=p.studio_id AND s.ended_at IS NULL
      JOIN project_pages intro ON intro.project_id=p.id AND intro.section='intro'
      JOIN project_pages recruit ON recruit.project_id=p.id AND recruit.section='recruit'
      LEFT JOIN project_applications a ON a.project_id=p.id AND a.user_id=r.user_id
+     LEFT JOIN project_proposals pr ON pr.project_id=p.id AND pr.user_id=r.user_id
      LEFT JOIN studio_members m ON m.studio_id=s.id AND m.user_id=r.user_id
      WHERE r.status IN ('pending','declined') AND r.member=(m.user_id IS NOT NULL) AND ${approval}
        AND NOT EXISTS (SELECT 1 FROM project_participants pp WHERE pp.project_id=p.id AND pp.user_id=r.user_id)
@@ -45,25 +46,27 @@ export async function myJoinRequests(db: PoolClient, userId: string) {
 // Only current managers get a queue. Applications are optional and linked by project AND applicant.
 export async function pendingRequests(db: PoolClient, projectId: string) {
   return (await db.query<PendingJoinRequest>(
-    `SELECT r.id,u.profile_name AS name,r.member,r.created_at AS "createdAt",a.id AS "applicationId"
+    `SELECT r.id,u.profile_name AS name,r.member,r.created_at AS "createdAt",a.id AS "applicationId",pr.id AS "proposalId"
      FROM project_join_requests r JOIN users u ON u.id=r.user_id
      LEFT JOIN project_applications a ON a.user_id=r.user_id AND a.project_id=r.project_id
+     LEFT JOIN project_proposals pr ON pr.user_id=r.user_id AND pr.project_id=r.project_id
      WHERE r.project_id=$1 AND r.status='pending' ORDER BY r.created_at,r.id`, [projectId])).rows;
 }
 
-const origin = z.object({ via: z.enum(projectSections).optional(), applicationId: idSchema.optional() })
-  .strict().refine(input => !(input.via && input.applicationId));
+const origin = z.object({ via: z.enum(projectSections).optional(), applicationId: idSchema.optional(), proposalId: idSchema.optional() })
+  .strict().refine(input => Object.keys(input).length <= 1);
 
 export async function requestParticipation(db: PoolClient, projectId: string, userId: string, body: unknown) {
-  const { via, applicationId } = origin.parse(body);
+  const { via, applicationId, proposalId } = origin.parse(body);
   const row = await one<{ member: boolean; allowed: boolean; joined: boolean }>(db,
     `SELECT m.user_id IS NOT NULL AS member,${approval} AS allowed,pp.user_id IS NOT NULL AS joined
      ${currentRule}
      WHERE p.id=$1 AND u.status='active' AND (
-       ($3::text IS NULL AND $4::uuid IS NULL AND m.user_id IS NOT NULL)
+       ($3::text IS NULL AND $4::uuid IS NULL AND $5::uuid IS NULL AND m.user_id IS NOT NULL)
        OR EXISTS (SELECT 1 FROM project_pages WHERE project_id=p.id AND section=$3 AND published)
        OR EXISTS (SELECT 1 FROM project_applications WHERE project_id=p.id AND user_id=u.id AND id=$4)
-     )`, [projectId, userId, via ?? null, applicationId ?? null]);
+       OR EXISTS (SELECT 1 FROM project_proposals WHERE project_id=p.id AND user_id=u.id AND id=$5)
+     )`, [projectId, userId, via ?? null, applicationId ?? null, proposalId ?? null]);
   ensure(row, 404, "PROJECT_NOT_FOUND", "지금 신청할 수 없는 프로젝트입니다.");
   ensure(row.allowed && !row.joined, 403, "APPROVAL_REQUIRED", "현재 참여 조건을 다시 확인해 주세요.");
   const request = await one<{ id: string }>(db,

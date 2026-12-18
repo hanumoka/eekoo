@@ -21,7 +21,8 @@ export function CommunityLayout({
   children: ReactNode;
 }): React.JSX.Element {
   const browsing = route.name === "list" || route.name === "game" || route.name === "publication";
-  const projects = route.name === "projects" || route.name === "new-project" || route.name === "project" || route.name === "application";
+  const projects = route.name === "projects" || route.name === "new-project" || route.name === "project"
+    || route.name === "application" || route.name === "collaborators" || route.name === "proposal";
   const activity = route.name === "activity" || route.name === "task";
   const news = route.name === "news";
   const portfolio = route.name === "my-portfolio" || route.name === "portfolio" || route.name === "member";

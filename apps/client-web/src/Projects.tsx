@@ -13,6 +13,7 @@ import { ParticipationControl, RequestNumber, ReviewRequest } from "./Participat
 import { ReceivedFeedback } from "./ProjectFeedback";
 import { NewsEditor, NewsReader } from "./ProjectNews";
 import { Outputs } from "./ProjectOutputs";
+import { Collaborators } from "./Collaboration";
 import { Activity, ProjectTasks, TaskPage } from "./ProjectTasks";
 import type { MyActivity, TaskDiscussion } from "@zm/platform-contracts";
 import { kinds, icons } from "./project-kinds";
@@ -20,7 +21,8 @@ import desk from "./studio-desk.svg";
 import "./Projects.css";
 
 interface Controls { busy: boolean; run: RunAction }
-type ProjectRoute = Extract<Route, { name: "news" | "activity" | "task" | "projects" | "new-project" | "project" | "application" | "publication" }>;
+type ProjectRoute = Extract<Route, { name: "news" | "activity" | "task" | "projects" | "new-project" | "project"
+  | "application" | "publication" | "collaborators" | "proposal" }>;
 const modes = { free: "자유 참여", automatic: "자동 참여", approval: "승인제", invite: "초대제" };
 const base = "/me/projects";
 
@@ -53,7 +55,7 @@ export function Projects({ route, user, ready, revision, ...controls }: Controls
   const userId = user?.status === "active" && !user.requiresReauth ? user.id : undefined;
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
-    if (route.name !== "task" && route.name !== "activity" && route.name !== "project") return;
+    if (!["task", "activity", "project", "collaborators"].includes(route.name)) return;
     const check = () => setRefresh(n => n + 1);
     window.addEventListener("focus", check);
     return () => window.removeEventListener("focus", check);
@@ -64,7 +66,8 @@ export function Projects({ route, user, ready, revision, ...controls }: Controls
     ? `${base}/${route.id}/tasks/${route.taskId}` : null, revision + refresh, userId);
   const list = useProjectData<MyProjects>(userId && route.name === "projects" ? base : null, revision, userId);
   const studios = useProjectData<MyStudios>(userId && route.name === "new-project" ? "/me/studios" : null, revision, userId);
-  const detail = useProjectData<ProjectDetail>(userId && route.name === "project" ? base + "/" + route.id : null, revision + refresh, userId);
+  const detail = useProjectData<ProjectDetail>(userId && (route.name === "project" || route.name === "collaborators")
+    ? base + "/" + route.id : null, revision + refresh, userId);
   const published = useProjectData<ProjectPublication>(route.name === "publication"
     ? paths.publication(route.id, route.section) : null, revision);
   const page = published.data;
@@ -88,8 +91,12 @@ export function Projects({ route, user, ready, revision, ...controls }: Controls
   if (route.name === "activity") return activity.data ? <Activity data={activity.data} reload={activity.reload} /> : activity.status;
   if (route.name === "task") return task.data ? <TaskPage {...controls} data={task.data} reload={task.reload} />
     : <section className="pr"><Link className="pr-back" to={paths.activity()}>내 활동으로</Link>{task.status}</section>;
-  if (route.name === "application") return <ApplicationConversation {...controls} userId={userId} revision={revision}
-    projectId={route.id} applicationId={route.applicationId} />;
+  if (route.name === "collaborators") return !detail.data ? detail.status : detail.data.canManage
+    ? <Collaborators {...controls} project={detail.data} revision={refresh + revision} />
+    : <p role="alert">프로젝트를 관리하는 사람만 동료를 찾을 수 있습니다.</p>;
+  if (route.name === "application" || route.name === "proposal")
+    return <ApplicationConversation {...controls} userId={userId} revision={revision} projectId={route.id}
+      proposal={route.name === "proposal"} threadId={route.name === "proposal" ? route.proposalId : route.applicationId} />;
   if (route.name === "projects") return list.data ? <ProjectList {...list.data} {...controls} /> : list.status;
   return <div className={route.name === "new-project" ? "pr pr-create" : "pr"}>
     <Link className="pr-back" to={paths.projects()}><IconArrowLeft size={18} />내 프로젝트</Link>
@@ -108,6 +115,7 @@ function ProjectList({ projects, sentApplications, joinRequests = [], busy, run 
       {joinRequests.map(r => <div className="pr-request" key={r.id}>
         <div><strong>{r.projectName}</strong><small>{r.studioName}</small></div>
         {r.applicationId ? <Link to={paths.application(r.projectId, r.applicationId)}>지원 대화 보기</Link>
+          : r.proposalId ? <Link to={paths.proposal(r.projectId, r.proposalId)}>제안 대화 보기</Link>
           : r.via && <Link to={paths.publication(r.projectId, r.via)}>{r.via === "intro" ? "소개 보기" : "모집 글 보기"}</Link>}
         {r.state === "pending" ? <ParticipationControl projectId={r.projectId} busy={busy} run={run}
           participation={{ state: "pending", id: r.id }} /> : <p>참여 신청 거절됨</p>}
@@ -203,7 +211,9 @@ function CreateProject({ studios, busy, run }: Controls & Pick<MyStudios, "studi
 function Project({ project: p, ...controls }: Controls & { project: ProjectDetail }) {
   const studio = p.studio;
   return <>
-    <h1>{p.name}</h1>
+    <div className="pr-title"><h1>{p.name}</h1>
+      {p.canManage && <Link className="button" to={paths.collaborators(p.id)}>동료 찾아 제안하기</Link>}
+    </div>
     <p>{kinds[p.kind]} · {studio?.name ?? "개인 프로젝트"}</p>
     <div className="pr-grid">
       <div>{p.work && <ProjectTasks projectId={p.id} work={p.work} {...controls} />}
@@ -242,8 +252,12 @@ function Project({ project: p, ...controls }: Controls & { project: ProjectDetai
             <small>{r.member ? "스튜디오 구성원" : "외부 신청자"} · {new Date(r.createdAt).toLocaleString("ko-KR")}</small>
             <RequestNumber id={r.id} />
             {r.applicationId && <Link to={paths.application(p.id, r.applicationId)}>지원 대화 보기</Link>}
+            {r.proposalId && <Link to={paths.proposal(p.id, r.proposalId)}>제안 대화 보기</Link>}
             <ReviewRequest projectId={p.id} id={r.id} {...controls} />
           </div>)}
+        </section>}
+        {!!p.proposals?.length && <section><h2>보낸 제안 <span>{p.proposals.length}</span></h2>
+          {p.proposals.map(a => <ApplicationLink proposal key={a.id} entry={a} projectId={p.id} title={a.name ?? "활동명 미설정"} />)}
         </section>}
         {p.applications && <section><h2>받은 지원 <span>{p.applications.length}</span></h2>
           {!p.applications.length && <p>모집 글로 받은 지원이 여기에 표시됩니다.</p>}

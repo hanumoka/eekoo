@@ -57,6 +57,12 @@ export function Activity({ data, reload }: { data: MyActivity; reload: () => voi
             })}
           </div>
         </section>
+        <section className="pr-sent-list">
+          <h2>받은 제안 <span>{data.receivedProposals.length}</span></h2>
+          {!data.receivedProposals.length && <p>아직 받은 제안이 없습니다. <Link to={paths.profile()}>협업 제안 설정 보기</Link></p>}
+          {data.receivedProposals.map(a => <ApplicationLink key={a.id} proposal entry={a} projectId={a.projectId}
+            title={a.projectName} context={a.studioName ?? "개인 프로젝트"} />)}
+        </section>
         {!!data.sentApplications.length && <section className="pr-sent-list">
           <h2>보낸 지원 <span>{data.sentApplications.length}</span></h2>
           {data.sentApplications.map(a => <ApplicationLink key={a.id} entry={a} projectId={a.projectId}

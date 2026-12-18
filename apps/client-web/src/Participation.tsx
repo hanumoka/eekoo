@@ -30,17 +30,18 @@ export function ReviewRequest({ projectId, id, busy, run }: Controls & { id: str
 }
 
 export function ParticipationControl({ participation, manager, source, ...controls }: Controls & {
-  participation: Participation; manager?: boolean; source?: { applicationId: string } | { via: ProjectSection };
+  participation: Participation; manager?: boolean; source?: { applicationId: string } | { via: ProjectSection } | { proposalId: string };
 }) {
   const { projectId, busy, run } = controls;
   if (!participation) return null;
   const { state } = participation;
-  if (state === "joined") return source && "applicationId" in source && <div className="pr-join">
-    <strong>{manager ? "지원자가 프로젝트에 참여 중입니다." : "프로젝트에 참여 중입니다."}</strong>
+  const person = source && "proposalId" in source ? "제안을 받은 사람이" : "지원자가";
+  if (state === "joined") return source && !("via" in source) && <div className="pr-join">
+    <strong>{manager ? person + " 프로젝트에 참여 중입니다." : "프로젝트에 참여 중입니다."}</strong>
     {!manager && <Link className="button" to={paths.project(projectId)}>내 프로젝트 열기</Link>}
   </div>;
   if (state === "pending") return <div className="pr-join">
-    <div><strong>{manager ? "지원자가 참여를 신청했습니다." : "참여 승인 대기 중"}</strong>
+    <div><strong>{manager ? person + " 참여를 신청했습니다." : "참여 승인 대기 중"}</strong>
       <RequestNumber id={participation.id} /></div>
     {manager ? <ReviewRequest key={participation.id} id={participation.id} {...controls} />
       : <button disabled={busy} onClick={() => void run(async () => {

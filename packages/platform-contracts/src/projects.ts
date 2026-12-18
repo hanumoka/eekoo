@@ -162,13 +162,24 @@ export interface ProjectTask {
 export interface ProjectWork { members: TaskMember[]; tasks: ProjectTask[] }
 export interface MyActivity {
   userId: string; projects: ProjectSummary[]; tasks: ProjectTask[]; sentApplications: SentApplication[];
+  receivedProposals: ReceivedProposal[];
 }
 export interface TaskDiscussion {
   userId: string; projectName: string; studioName: string | null; members: TaskMember[];
   task: ProjectTask & { description: string; canAssign: boolean };
   replies: { position: number; authorId: string | null; message: string; createdAt: string }[];
 }
-export type ApplicationSide = "applicant" | "manager";
+export const collaborationSchema = z.object({
+  enabled: z.boolean(), work: plainText(100), revision: z.number().int().nonnegative(),
+}).strict();
+export const proposalSchema = z.object({
+  candidateId: z.string().uuid(), requestId: z.string().uuid(),
+  message: plainText(500).refine(text => /[^\p{Cf}\s]/u.test(text), "함께할 일을 입력해 주세요."),
+}).strict();
+export type Collaboration = z.infer<typeof collaborationSchema> & { userId: string };
+export interface Candidate { id: string; name: string | null; work: string; memberId: string }
+export interface Candidates { userId: string; items: Candidate[]; before: string | null }
+export type ApplicationSide = "applicant" | "manager" | "recipient";
 export interface ApplicationSummary {
   id: string;
   message: string;
@@ -182,6 +193,8 @@ export interface SentApplication extends ApplicationSummary {
   studioName: string | null;
 }
 export interface ReceivedApplication extends ApplicationSummary { name: string | null }
+export type ReceivedProposal = SentApplication;
+export type SentProposal = ReceivedApplication;
 export interface ApplicationReply {
   position: number;
   side: ApplicationSide;
@@ -193,15 +206,18 @@ export interface ApplicationDiscussion extends SentApplication {
   side: ApplicationSide;
   name: string | null;
   recruiting: boolean;
+  intro?: boolean;
   replies: ApplicationReply[];
   participation: Participation;
 }
 export type Participation = { state: "available" | "declined" | "joined" }
   | { state: "pending"; id: string } | null;
 export interface PendingJoinRequest {
+  proposalId?: string | null;
   id: string; name: string | null; member: boolean; createdAt: string; applicationId: string | null;
 }
 export interface MyJoinRequest {
+  proposalId?: string | null;
   id: string; projectId: string; projectName: string; studioName: string;
   state: "pending" | "declined"; applicationId: string | null; via: ProjectSection | null;
 }
@@ -219,6 +235,7 @@ export interface ProjectDetail extends ProjectSummary {
   pages?: Record<ProjectSection, ProjectPage>;
   roleChoices?: RoleChoice[];
   applications?: ReceivedApplication[];
+  proposals?: SentProposal[];
   gameLink?: ProjectGameLink;
 }
 export interface ProjectPublication {

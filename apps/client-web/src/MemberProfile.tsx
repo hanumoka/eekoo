@@ -5,6 +5,7 @@ import { api } from "@zm/api-client";
 import { Link, paths } from "@zm/ui/router";
 import type { RunAction } from "@zm/ui/types";
 import { Studios } from "./Studios";
+import { CollaborationSettings } from "./Collaboration";
 import "./MemberProfile.css";
 
 export function MemberProfile({ user, ready, busy, run, revision }: {
@@ -56,6 +57,7 @@ export function MemberProfile({ user, ready, busy, run, revision }: {
             활동명 저장
           </button>
         </form>}
+        {active && <CollaborationSettings key={user.id} userId={user.id} busy={busy} run={run} revision={revision} />}
       </section>
       {active ? <Studios userId={user.id} busy={busy} run={run} revision={revision} />
         : <p><Link to={paths.account()}>내 계정에서 로그인 상태 확인하기</Link></p>}

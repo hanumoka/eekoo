@@ -310,6 +310,12 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS portfolio_id uuid NOT NULL DEFAULT ge
 ALTER TABLE users ADD COLUMN IF NOT EXISTS portfolio_share_id uuid;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS portfolio_revision integer NOT NULL DEFAULT 0;
 CREATE UNIQUE INDEX IF NOT EXISTS member_portfolio ON users(portfolio_id);
+-- A null address keeps a member out of discovery. Each preference edit invalidates older search results.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS collaboration_address uuid;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS collaboration_work text NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS collaboration_revision integer NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX IF NOT EXISTS collaboration_address_index ON users(collaboration_address)
+  WHERE collaboration_address IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS shared_portfolio ON users(portfolio_share_id) WHERE portfolio_share_id IS NOT NULL;
 CREATE TABLE IF NOT EXISTS project_outputs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -460,6 +466,30 @@ CREATE TABLE IF NOT EXISTS application_replies (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(application_id, position),
   UNIQUE(application_id, request_id)
+);
+
+-- user_id is the recipient. A proposal never creates an application or a membership.
+CREATE TABLE IF NOT EXISTS project_proposals (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES projects(id),
+  user_id uuid NOT NULL REFERENCES users(id),
+  request_id uuid NOT NULL,
+  candidate_id uuid NOT NULL,
+  message text NOT NULL CHECK (length(message) BETWEEN 1 AND 500),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(project_id,user_id),
+  UNIQUE(project_id,request_id)
+);
+CREATE INDEX IF NOT EXISTS proposals_by_recipient ON project_proposals(user_id);
+CREATE TABLE IF NOT EXISTS proposal_replies (
+  proposal_id uuid NOT NULL REFERENCES project_proposals(id) ON DELETE CASCADE,
+  position integer NOT NULL CHECK (position > 0),
+  side text NOT NULL CHECK (side IN ('recipient','manager')),
+  message text NOT NULL CHECK (length(message) BETWEEN 1 AND 500),
+  request_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(proposal_id,position),
+  UNIQUE(proposal_id,request_id)
 );
 
 -- DEC-0317: apply automatic participation only when this membership starts.

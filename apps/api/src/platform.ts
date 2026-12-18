@@ -39,6 +39,7 @@ import {
 } from "./studios.js";
 import { personalProjectCount, projectRequest, publicProjectPage, searchProjects, withdrawFromProjects } from "./projects.js";
 import { myPortfolio, portfolioView } from "./project-outputs.js";
+import { collaboration } from "./project-proposals.js";
 import { activeRoles, allRoles, manageRole } from "./recruitment-roles.js";
 import {
   checkImage,
@@ -984,6 +985,7 @@ export class Platform {
         z.object({ intent: z.literal("reauth") }).safeParse(body).success);
     const a = await actor(db, req, restrictedAllowed);
     if (method === "GET" && path === "/me") return userView(db, a);
+    if (path === "/me/collaboration") return collaboration(db, a.id, method, body);
     if (method === "GET" && segments[0] === "members" && segments.length === 2)
       return portfolioView(db, at(1), false);
     if (segments[0] === "me" && segments[1] === "portfolio")
@@ -994,7 +996,7 @@ export class Platform {
       return { profileName };
     }
     if (segments[0] === "me" && segments[1] === "projects")
-      return projectRequest(db, a.id, method, segments.slice(2), body, req.query.before);
+      return projectRequest(db, a.id, method, segments.slice(2), body, req.query.before, req.query.q);
     if (method === "GET" && path === "/me/studios") return myStudios(db, a.id);
     if (method === "POST" && path === "/me/studios") return createStudio(db, a.id, body);
     if (method === "PUT" && segments[0] === "me" && segments[1] === "studios" && segments.length === 3)

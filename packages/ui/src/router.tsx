@@ -18,6 +18,8 @@ export type Route =
   | { name: "new-project" }
   | { name: "project"; id: string }
   | { name: "application"; id: string; applicationId: string }
+  | { name: "proposal"; id: string; proposalId: string }
+  | { name: "collaborators"; id: string }
   | { name: "publication"; id: string; section: "intro" | "recruit" }
   | { name: "my-games" }
   | { name: "new-game" }
@@ -63,6 +65,10 @@ export function parseRoute(pathname: string, search = ""): Route {
   if (parts[0] === "my" && id === "projects") {
     if (parts.length === 2) return { name: "projects" };
     if (parts.length === 3 && parts[2] === "new") return { name: "new-project" };
+    if (parts.length === 4 && parts[2] && segmentPattern.test(parts[2]) && parts[3] === "collaborators")
+      return { name: "collaborators", id: parts[2] };
+    if (parts.length === 5 && parts[2] && segmentPattern.test(parts[2]) && parts[3] === "proposals" &&
+        parts[4] && segmentPattern.test(parts[4])) return { name: "proposal", id: parts[2], proposalId: parts[4] };
     if (parts.length === 5 && parts[2] && segmentPattern.test(parts[2]) && parts[3] === "tasks" &&
         parts[4] && segmentPattern.test(parts[4])) return { name: "task", id: parts[2], taskId: parts[4] };
     if (parts.length === 5 && parts[2] && segmentPattern.test(parts[2]) && parts[3] === "applications" &&
@@ -99,6 +105,9 @@ export const paths = {
     `/my/projects/${encodeURIComponent(id)}/tasks/${encodeURIComponent(taskId)}`,
   newProject: (): string => "/my/projects/new",
   project: (id: string): string => `/my/projects/${encodeURIComponent(id)}`,
+  collaborators: (id: string): string => `/my/projects/${encodeURIComponent(id)}/collaborators`,
+  proposal: (id: string, proposalId: string): string =>
+    `/my/projects/${encodeURIComponent(id)}/proposals/${encodeURIComponent(proposalId)}`,
   application: (id: string, applicationId: string): string =>
     `/my/projects/${encodeURIComponent(id)}/applications/${encodeURIComponent(applicationId)}`,
   publication: (id: string, section: "intro" | "recruit"): string => `/projects/${encodeURIComponent(id)}/${section}`,
