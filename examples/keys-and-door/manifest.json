@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "appId": "00000000-0000-4000-8000-000000000005",
+  "version": "1.0.0",
+  "name": "열쇠와 문",
+  "description": "두 사람이 함께 여는 밤의 문. 방 번호를 친구에게 알려 주고 한 사람씩 단서를 읽어 두 열쇠를 찾아보세요.",
+  "category": "games",
+  "entry": "index.html",
+  "permissions": ["app-identity", "external-api"],
+  "apiOrigins": ["http://127.0.0.1:4325"],
+  "privacyNotice": "게임 서버가 게임 전용 사용자 식별자와 방 번호, 차례, 맞힌 문양을 메모리에 보관합니다. 방은 만든 뒤 20분이 지나면 만료됩니다. 상대에게 이름이나 계정 정보는 보이지 않습니다."
+}

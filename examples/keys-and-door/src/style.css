@@ -1,0 +1,83 @@
+* { box-sizing: border-box; }
+:root {
+  color-scheme: dark;
+  --base: #16171c; --panel: #24252d; --line: #373840; --text: #f6f5fa;
+  --accent: #c7b7ff; --dim: #b0afbe; --warm: #f7c77e;
+  font: 16px/1.55 "Pretendard Variable", "Malgun Gothic", system-ui, sans-serif;
+  background: var(--base); color: var(--text); word-break: keep-all;
+}
+[hidden] { display: none !important; }
+body { margin: 0; }
+main {
+  min-height: 100svh; max-width: 1320px; margin: auto; display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(344px, 1fr); align-items: center;
+}
+#scene { width: 100%; aspect-ratio: 4/3; position: relative; overflow: hidden; color: var(--dim); }
+#scene svg { width: 100%; height: 100%; }
+.seal, .one .lock0 .keyhole, .open .doors { display: none; }
+.one .lock0 .seal { display: inline; }
+.one .lock0 { color: var(--warm); }
+.panel { width: 100%; max-width: 536px; padding: 32px clamp(24px, 4vw, 64px); margin: auto; }
+header { display: flex; justify-content: space-between; color: var(--accent); font-size: 15px; font-weight: 700; }
+#number { font-variant-numeric: tabular-nums; color: var(--dim); }
+h1 { font-size: clamp(28px, 3.6vw, 48px); line-height: 1.25; letter-spacing: -.05em; margin: 14px 0; }
+p { margin: 0; }
+#instruction, #waiting p, #confirm p { color: var(--dim); }
+section { margin-top: 24px; }
+button, input {
+  min-height: 48px; font: inherit; font-weight: 700; color: var(--text);
+  border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 10px 16px;
+}
+button { cursor: pointer; }
+button.primary { background: var(--accent); color: var(--base); width: 100%; }
+button:hover:enabled { border-color: var(--accent); }
+button.primary:hover:enabled { background: var(--text); }
+button:active:enabled { transform: translateY(1px); }
+button:disabled { cursor: default; color: var(--dim); }
+:focus-visible { outline: 3px solid var(--warm); outline-offset: 3px; }
+#join { border-top: 1px solid var(--line); padding-top: 22px; margin-top: 26px; }
+label { display: block; margin-bottom: 10px; font-weight: 650; }
+.row { display: flex; gap: 10px; }
+.row button { flex: 1; }
+input { min-width: 0; width: 66%; background: var(--base); border-color: var(--dim); letter-spacing: .12em; }
+input::placeholder { color: var(--dim); letter-spacing: 0; font-weight: 400; }
+#waiting, .clues { padding: 18px; background: var(--panel); border-radius: 10px; }
+#waiting { text-align: center; }
+#waiting strong { font-size: clamp(32px, 5vw, 48px); letter-spacing: .15em; color: var(--warm); display: block; margin-bottom: 8px; }
+.clues p { display: grid; grid-template-columns: 94px auto; gap: 6px; }
+.clues p + p { margin-top: 8px; }
+.clues b { color: var(--accent); }
+#symbols { margin-top: 16px; display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; }
+#symbols button { display: grid; place-items: center; padding: 12px 4px; gap: 6px; font-size: 15px; }
+#symbols button:enabled { color: var(--accent); }
+#symbols button:hover:enabled { color: var(--warm); border-color: currentColor; }
+#symbols svg, #solved svg { width: 34px; height: 34px; }
+#solved { display: flex; align-items: center; gap: 12px; margin: 0 0 24px; color: var(--warm); }
+#message:not(:empty) { margin-top: 16px; color: var(--warm); }
+#actions, #retry, #confirm { margin-top: 18px; }
+#actions button { color: var(--dim); background: none; font-size: 15px; }
+#confirm p { margin-bottom: 12px; }
+@media (max-width: 790px) {
+  main { display: block; }
+  #scene { aspect-ratio: auto; height: clamp(150px, 32svh, 320px); background: var(--panel); }
+  #scene svg { display: block; margin: auto; max-width: min(100%, 50svh, 510px); }
+  .panel { padding: 22px 20px; }
+  h1 { margin: 8px 0; }
+  section { margin-top: 16px; }
+  .clues { padding: 14px; }
+}
+@media (max-width: 360px) {
+  .panel { padding: 14px 16px; }
+  .clues { font-size: 14px; padding: 12px; }
+  .clues p { grid-template-columns: 80px auto; }
+  #scene { height: min(28svh, 216px); }
+  #scene svg { max-width: min(100%, 43svh); }
+}
+@media (max-height: 510px) and (min-width: 610px) {
+  main { display: grid; grid-template-columns: 40% 60%; }
+  #scene { height: auto; aspect-ratio: 1/1; }
+  .panel { padding: 14px 20px; }
+  section, #join, #actions, #symbols { margin-top: 10px; }
+  .clues, #symbols button { padding: 8px; }
+  h1 { font-size: 26px; margin: 6px 0; }
+}

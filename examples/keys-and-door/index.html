@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>열쇠와 문</title>
+  <link rel="stylesheet" href="./app.css">
+</head>
+<body>
+  <main>
+    <div id="scene" aria-hidden="true"></div>
+    <div class="panel">
+      <header><span id="badge">2인 협동 퍼즐</span><span id="number"></span></header>
+      <h1 id="title" aria-live="polite">열쇠와 문</h1>
+      <p id="instruction">게임 서버에 연결하고 있어요.</p>
+      <section id="lobby" hidden>
+        <button class="primary" id="create">방 만들기</button>
+        <div id="join">
+          <label for="code">친구가 만든 방에 들어가기</label>
+          <div class="row">
+            <input id="code" aria-label="방 번호" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+              autocomplete="off" placeholder="방 번호 6자리" required>
+            <button type="button" id="enter">입장</button>
+          </div>
+        </div>
+      </section>
+      <section id="waiting" hidden>
+        <span>방 번호</span>
+        <strong id="room-code"></strong>
+        <p>친구가 입장하면 내가 먼저 시작해요.</p>
+      </section>
+      <section id="puzzle" hidden>
+        <div class="clues"><p><b>내 단서</b><span id="mine"></span></p><p><b>친구의 단서</b><span id="friend"></span></p></div>
+        <div id="symbols" role="group" aria-label="열쇠 문양"></div>
+      </section>
+      <section id="success" hidden>
+        <div id="solved"></div>
+        <button id="again" class="primary">처음으로</button>
+      </section>
+      <p id="message" role="status"></p>
+      <div class="row" id="actions" hidden>
+        <button type="button" id="refresh">방 확인</button>
+        <button type="button" id="leave">방 나가기</button>
+      </div>
+      <div id="confirm" hidden>
+        <p>방을 나가면 둘 다 게임이 끝나요. 나갈까요?</p>
+        <div class="row"><button type="button" id="stay">계속하기</button><button type="button" id="exit">나가기</button></div>
+      </div>
+      <button id="retry" hidden>다시 연결</button>
+    </div>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

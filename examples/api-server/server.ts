@@ -7,7 +7,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 interface AuthResult { token: string; appUserId: string; expiresAt: string }
 interface Attempt { verifier: string; expiresAt: number }
 interface AppLogin { platformToken: string; expiresAt: number }
-export interface ExampleConfig { apiBase: string; appId: string; appSecret: string; databasePath: string; request?: typeof fetch }
+export interface ServerConfig { apiBase: string; appId: string; appSecret: string; request?: typeof fetch }
+export interface ExampleConfig extends ServerConfig { databasePath: string }
+interface Operation {
+  path: string;
+  methods: string[];
+  storage: string;
+  run: (user: string, preview: boolean, method: string, input: Record<string, unknown>) => { status: number; data: unknown };
+}
 const token = (): string => randomBytes(32).toString('base64url');
 const fingerprint = (value: string): string => createHash('sha256').update(value).digest('hex');
 
@@ -23,12 +30,8 @@ async function body(request: IncomingMessage): Promise<Record<string, unknown>> 
 }
 
 /** This server belongs to an app developer. It is not a platform managed app server. */
-export function createExampleServer(config: ExampleConfig): ReturnType<typeof createServer> {
+export function createAuthenticatedServer(config: ServerConfig, operation: Operation): ReturnType<typeof createServer> {
   const request = config.request ?? fetch;
-  const db = new DatabaseSync(config.databasePath);
-  let databaseClosed = false;
-  const closeDatabase = (): void => { if (!databaseClosed) { databaseClosed = true; db.close(); } };
-  db.exec('CREATE TABLE IF NOT EXISTS notes (app_user_id TEXT PRIMARY KEY, note TEXT NOT NULL)');
   const attempts = new Map<string, Attempt>();
   const logins = new Map<string, AppLogin>();
   const platform = async (route: string, data: Record<string, unknown>): Promise<Record<string, unknown>> => {
@@ -70,27 +73,42 @@ export function createExampleServer(config: ExampleConfig): ReturnType<typeof cr
         logins.set(fingerprint(sessionToken), { platformToken: typed.token, expiresAt });
         send(response, 200, { sessionToken, appUserId: typed.appUserId }); return;
       }
-      if (url.pathname === '/note' && ['GET', 'PUT'].includes(incoming.method ?? '')) {
+      if (url.pathname === operation.path && incoming.method && operation.methods.includes(incoming.method)) {
         const bearer = incoming.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
         const login = bearer ? logins.get(fingerprint(bearer)) : undefined;
         if (!login) throw new Error('AUTH_REJECTED');
-        const input = incoming.method === 'PUT' ? await body(incoming) : {};
-        if (incoming.method === 'PUT' && (typeof input.note !== 'string' || input.note.length > 4000)) throw new Error('INVALID_REQUEST');
-        // Authorize immediately before admitting this DB operation. A later revocation cannot undo an admitted transaction.
+        const input = incoming.method === 'GET' ? {} : await body(incoming);
+        // Recheck the current launch immediately before the synchronous operation.
         const identity = await platform('introspect', { token: login.platformToken });
         if (identity.active !== true || typeof identity.appUserId !== 'string') { if (bearer) logins.delete(fingerprint(bearer)); throw new Error('AUTH_REJECTED'); }
-        const admittedAt = new Date().toISOString();
-        if (incoming.method === 'PUT') db.prepare('INSERT INTO notes(app_user_id,note) VALUES(?,?) ON CONFLICT(app_user_id) DO UPDATE SET note=excluded.note').run(identity.appUserId, input.note as string);
-        const row = db.prepare('SELECT note FROM notes WHERE app_user_id=?').get(identity.appUserId);
-        send(response, 200, { note: row?.note ?? '', admittedAt }); return;
+        const result = operation.run(identity.appUserId, identity.isPreview === true, incoming.method, input);
+        send(response, result.status, result.data); return;
       }
-      if (incoming.method === 'GET' && url.pathname === '/health') { send(response, 200, { ok: true, responsibility: 'developer-operated', database: 'SQLite local example' }); return; }
+      if (incoming.method === 'GET' && url.pathname === '/health') { send(response, 200, { ok: true, responsibility: 'developer-operated', database: operation.storage }); return; }
       send(response, 404, { message: '경로를 찾을 수 없습니다.' });
     })().catch(error => {
       const kind = error instanceof Error ? error.message : '';
       const status = kind === 'INVALID_REQUEST' ? 400 : kind === 'REQUEST_TOO_LARGE' ? 413 : 403;
       send(response, status, { message: status === 403 ? '현재 실행 권한을 확인하지 못했습니다.' : '요청 형식이나 크기를 확인하세요.' });
     });
+  });
+  return server;
+}
+
+export function createExampleServer(config: ExampleConfig): ReturnType<typeof createServer> {
+  const db = new DatabaseSync(config.databasePath);
+  let databaseClosed = false;
+  const closeDatabase = (): void => { if (!databaseClosed) { databaseClosed = true; db.close(); } };
+  db.exec('CREATE TABLE IF NOT EXISTS notes (app_user_id TEXT PRIMARY KEY, note TEXT NOT NULL)');
+  const server = createAuthenticatedServer(config, {
+    path: '/note', methods: ['GET', 'PUT'], storage: 'SQLite local example',
+    run: (userId, _preview, method, input) => {
+      if (method === 'PUT' && (typeof input.note !== 'string' || input.note.length > 4000)) throw new Error('INVALID_REQUEST');
+      const admittedAt = new Date().toISOString();
+      if (method === 'PUT') db.prepare('INSERT INTO notes(app_user_id,note) VALUES(?,?) ON CONFLICT(app_user_id) DO UPDATE SET note=excluded.note').run(userId, input.note as string);
+      const row = db.prepare('SELECT note FROM notes WHERE app_user_id=?').get(userId);
+      return { status: 200, data: { note: row?.note ?? '', admittedAt } };
+    },
   });
   server.once('close', closeDatabase);
   server.on('error', () => { if (!server.listening) closeDatabase(); });

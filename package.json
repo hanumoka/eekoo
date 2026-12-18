@@ -5,6 +5,7 @@
   "scripts": {
     "platform:setup": "node scripts/platform-trial.mjs setup",
     "platform:dev": "node scripts/platform-trial.mjs start",
+    "coop:demo": "node scripts/platform-web-check.mjs coop-demo",
     "web:dev": "pnpm --parallel --filter @zm/client-web --filter @zm/admin-web --filter @zm/dev-admin-web run dev",
     "web:build": "pnpm --filter @zm/client-web --filter @zm/admin-web --filter @zm/dev-admin-web run build",
     "web:preview": "pnpm --parallel --filter @zm/client-web --filter @zm/admin-web --filter @zm/dev-admin-web run preview",
@@ -17,7 +18,7 @@
     "build": "turbo build",
     "start": "turbo start",
     "lint": "eslint .",
-    "type-check": "turbo type-check",
+    "type-check": "turbo type-check && pnpm --filter @zm/cli exec tsc -p tsconfig.keys.json",
     "test": "turbo test"
   },
   "devDependencies": {

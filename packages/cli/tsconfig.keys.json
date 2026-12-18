@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "paths": { "@zm/sdk": ["../sdk/src/index.ts"] }
+  },
+  "include": ["../../examples/keys-and-door/**/*.ts"]
+}
