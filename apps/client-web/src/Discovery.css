@@ -87,3 +87,23 @@
 @media (max-width: 360px) {
   .is-browsing .discover nav a:not(.button) { font-size: 14px; padding-inline: 0; }
 }
+
+.discover-filters { display: flex; gap: 12px; }
+.discover-filters form { flex: 1; min-width: 0; }
+.discover-roles { width: min(32%, 252px); }
+.discover-roles select {
+  width: 100%; min-height: 60px; padding: 0 14px; font: inherit; font-weight: 650; color-scheme: dark;
+  border-radius: var(--z-radius); border: 1px solid var(--z-edge); background: var(--z-panel);
+  color: var(--z-accent); text-overflow: ellipsis; cursor: pointer;
+}
+.discover-roles select:focus-visible { outline: 2px solid var(--z-accent); }
+.discover-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.discover-tags span {
+  padding: 3px 9px; font-size: 14px; font-weight: 650; border-radius: 6px;
+  background: var(--z-base); color: var(--z-accent); overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .discover-filters { flex-direction: column; gap: 8px; }
+  .discover-roles { width: 100%; }
+  .discover-roles select { min-height: 48px; }
+}

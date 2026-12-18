@@ -25,8 +25,13 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | 스튜디오 개설 옵션 | `memberMode` 기본값은 `free`다. `automatic`은 현재 구성원과 새로 가입하는 구성원을 참여자로 등록한다. `external`은 기본 `{allowed:false}`, 허용 시 `{allowed:true,mode}`다. 내외부 모두 `free`, `approval`, `invite`가 가능하고 승인·초대 절차는 아직 지원하지 않는다. |
 | GET /me/projects/:id | 위 목록에 포함되는 프로젝트의 `ProjectDetail`. 개인 운영자와 현재 팀 관리자에게만 `pages`에 비공개 글까지, `applications`에 지원자의 현재 활동명과 지원 내용을 제공한다. 개인 게임 프로젝트 운영자에게는 `gameLink`에 현재 연결한 게임 ID와 수정 번호, 선택할 수 있는 공개 게임 목록을 제공한다. |
 | PUT /me/projects/:id/game | `{gameId,revision}` → `{gameId,revision}`. 개인 게임 프로젝트를 운영하는 본인이 소유한 공개 게임만 한 개 연결한다. 이미 다른 프로젝트에 연결한 게임은 거부한다. `gameId`가 `null`이면 해제한다. 소개 수정 번호와 독립적으로 0부터 시작한다. 이전 번호로 저장하면 409 `REVISION_CONFLICT`를 돌려준다. |
+| GET /recruitment-roles | 누구나 현재 사용 중인 공통 역할의 `{id,name}` 목록을 본다. 초기 목록은 비어 있다. |
+| GET·POST /operator/recruitment-roles | Eekoo 운영자만 중지한 역할을 포함해 `{id,name,active,revision}` 목록을 읽거나 `{name}`으로 추가한다. 이름은 1~32자다. 공백과 한글 표기를 정리하고 대소문자를 구별하지 않는다. 중지한 이름도 중복되면 409 `ROLE_EXISTS`로 거부한다. |
+| PUT /operator/recruitment-roles/:id | 운영자가 `{name,active,revision}`으로 이름을 바꾸거나 사용을 중지하고 재개한다. 첫 수정 번호는 1이며 이전 번호는 409로 거부한다. 모집 글과의 연결과 주소는 유지한다. |
 | PUT /me/projects/:id/:section | 관리자나 개인 운영자가 `intro` 또는 `recruit`에 `{content,published,revision}`을 보낸다. 글마다 0에서 시작해 수정 번호를 1씩 올린다. 최대 2,000자이며 빈 글은 공개할 수 없다. 이전 수정 번호는 409 `REVISION_CONFLICT`로 거부한다. |
+| 모집 글의 공통 역할 | `GET /me/projects/:id`는 글 관리자에게 현재 선택할 수 있는 역할과 이 글에 남은 중지 역할을 `roleChoices`로, 선택한 ID를 `pages.recruit.roleIds`로 준다. `PUT`으로 모집 글을 저장할 때 `roleIds`를 생략하면 기존 선택을 유지하고 빈 배열은 모두 해제한다. 중복이나 소개 글의 역할 입력은 400, 없는 역할이나 중지한 역할을 새로 고르면 409 `ROLE_UNAVAILABLE`로 글 전체를 거부한다. |
 | GET /projects?section=intro&q= | `ProjectSearchItem[]`. 로그인 없이 `intro`는 공개 프로젝트의 이름과 소개 글, `recruit`는 공개 모집 글 본문에서 검색한다. 검색어는 앞뒤 공백을 제거하고 앞 100자까지 비교한다. 최근 만든 프로젝트부터 최대 200건을 반환한다. 지원 내역과 비공개 글은 검색하지 않는다(DEC-0380·0381·0388). |
+| GET /projects?section=recruit&roleId= | 역할 ID 한 개로 공개 모집 글을 찾는다. `q`도 주면 본문까지 일치해야 한다. 선택하지 않은 역할이나 중지한 역할로는 그 글을 찾을 수 없다. 역할 조건이 없으면 역할을 고르지 않은 글도 찾는다. 목록과 모집 글 상세의 `roles`에는 현재 사용 중인 역할만 담는다(DEC-0390). |
 | GET /projects/:id/:section | 로그인 없이 현재 공개한 글만 읽는다. `linked`는 같은 프로젝트의 다른 글도 공개 중일 때만 참이다. 검색과 직접 조회 모두 소개와 게임이 현재 공개 중일 때만 `game`에 게임 ID와 현재 이름을 담는다. 나머지는 `null`이다. 활동이 끝난 팀은 공개 소개만 남긴다. |
 | GET /me/projects/:id/access/:section | 공개 글을 읽는 회원 본인의 참여, 관리, 직접 참여 가능 여부와 지원 여부를 확인한다. |
 | POST /me/projects/:id/join | 소속 팀의 목록에서는 `{}`, 공개 글에서는 `{via}`로 `intro` 또는 `recruit`를 지정한다. 서버가 글 공개 여부와 소속에 맞는 자유 참여 조건을 다시 확인한다. |

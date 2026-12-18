@@ -83,12 +83,14 @@ export const paths = {
   account: (): string => "/account",
   profile: (): string => "/profile",
   admin: (): string => "/admin/",
+  adminRoles: (): string => "/admin/?section=roles",
   operator: (): string => "/operator",
 };
 export function navigate(path: string, replace = false): void {
-  if (path === paths.admin() || path === paths.operator()) {
-    if (replace) location.replace(paths.admin());
-    else location.assign(paths.admin());
+  if (path === paths.admin() || path === paths.operator() || path === paths.adminRoles()) {
+    const target = path === paths.adminRoles() ? path : paths.admin();
+    if (replace) location.replace(target);
+    else location.assign(target);
     return;
   }
   if (replace) history.replaceState(null, "", path);
@@ -135,13 +137,14 @@ export function takeReturn(): string | null {
     return value ? safeNext(value) : null;
   } catch { return null; }
 }
-export function Link({ to, children, className, ariaCurrent }: {
+export function Link({ to, children, className, ariaCurrent, "aria-label": label }: {
   to: string;
   children: React.ReactNode;
   className?: string;
   ariaCurrent?: boolean;
+  "aria-label"?: string;
 }): React.JSX.Element {
-  return <a href={to} className={className} aria-current={ariaCurrent ? "page" : undefined} onClick={event => {
+  return <a href={to} className={className} aria-label={label} aria-current={ariaCurrent ? "page" : undefined} onClick={event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     navigate(to);

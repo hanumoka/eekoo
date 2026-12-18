@@ -1,0 +1,41 @@
+.community.managing-roles {
+  --ink: var(--z-text); --muted: var(--z-dim); --blue: var(--z-accent); --line: var(--z-edge);
+  --paper: var(--z-panel); --soft: var(--z-header); --danger: var(--z-bad);
+  min-height: 100vh; background: var(--z-base); color: var(--z-text); color-scheme: dark;
+  font-family: "Pretendard Variable", sans-serif; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere;
+}
+.managing-roles .community-main { max-width: 800px; margin: auto; padding: 26px 20px 72px; }
+.managing-roles :focus-visible { outline: 2px solid var(--z-accent); outline-offset: 3px; }
+.managing-roles .community-main .notice { background: var(--z-panel); color: var(--z-good); border-color: currentColor; }
+.managing-roles .community-main [role="alert"] { color: var(--z-bad); }
+.role-admin :is(h1, h2, p, ul, form) { margin: 0; }
+.role-admin h1 { font-size: clamp(27px, 3vw, 34px); line-height: 1.3; letter-spacing: -.035em; margin: 12px 0 8px; }
+.role-admin h2 { font-size: 20px; margin-bottom: 4px; }
+.role-admin :is(h2 span, a) { color: var(--z-accent); }
+.role-admin :is(p, small) { font-size: 15px; color: var(--z-dim); }
+.role-admin label { display: block; margin: 0 0 8px; font-weight: 650; }
+.role-admin small { font-size: 14px; font-weight: 450; margin-left: 6px; }
+.role-admin > form { margin-top: 24px; padding: 20px; border-radius: var(--z-radius); background: var(--z-panel); }
+.role-controls { display: flex; gap: 8px; align-items: center; }
+.role-controls :is(strong, input) { min-width: 0; flex: 1; font-size: 17px; }
+.role-admin .role-controls input {
+  margin: 0; background: var(--z-base); color: var(--z-text); border: 1px solid var(--z-edge);
+  min-height: 46px; border-radius: 8px; padding: 8px 12px; font: inherit;
+}
+.role-controls input::placeholder { color: var(--z-dim); }
+.managing-roles .role-admin button {
+  min-height: 44px; color: var(--z-text); border: 1px solid var(--z-edge); background: var(--z-header);
+  border-radius: 8px; font-size: 15px; font-weight: 650; padding: 8px 15px; white-space: nowrap;
+}
+.managing-roles .role-admin button.primary { background: var(--z-accent); color: var(--z-base); border-color: transparent; }
+.managing-roles .role-admin button:enabled:hover { border-color: var(--z-accent); color: var(--z-accent); }
+.managing-roles .role-admin button.primary:enabled:hover { background: var(--z-text); color: var(--z-base); }
+.role-admin section { margin-top: 32px; }
+.role-admin ul, .role-admin .role-empty { margin-top: 16px; padding: 0; list-style: none; border-top: 1px solid var(--z-edge); }
+.role-admin li, .role-admin .role-empty { padding: 14px 0; border-bottom: 1px solid var(--z-edge); }
+@media (max-width: 540px) {
+  .role-admin > form { padding: 16px; }
+  .role-controls { flex-wrap: wrap; }
+  .role-controls :is(strong, input) { flex-basis: 100%; }
+  .role-controls button { flex: 1; }
+}

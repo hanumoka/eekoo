@@ -61,7 +61,8 @@ function Admin(): React.JSX.Element {
       setBusy(false);
     }
   };
-  return <div className="community">
+  const roles = new URLSearchParams(location.search).get("section") === "roles";
+  return <div className={roles ? "community managing-roles" : "community"}>
     <a className="skip-link" href="#admin-main">본문으로 건너뛰기</a>
     <header className="community-header"><a className="community-logo" href="/admin/"><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />Eekoo Admin</a>
       <div className="community-account"><a href={paths.adminPreview()}>Admin 시안</a><a href="/">클라이언트 웹</a>

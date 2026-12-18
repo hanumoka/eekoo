@@ -9,7 +9,7 @@ import pg from 'pg';
 import { createZip } from '@zm/cli';
 import { GAME_BUNDLE_LIMITS,type AppSessionView,type UserView,type WithdrawalPreview } from '@zm/platform-contracts';
 import type { MyStudios, StudioView } from '@zm/platform-contracts';
-import type { MyProjects, ProjectDetail, ProjectSummary } from '@zm/platform-contracts';
+import type { ManagedRole, MyProjects, ProjectDetail, ProjectSearchItem, ProjectSummary } from '@zm/platform-contracts';
 import { Database } from '../src/db.js';
 import { workOnce } from '../src/worker.js';
 import { secret } from '../src/common.js';
@@ -217,6 +217,58 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.deepEqual(new Set((await list(owner)).studios.map(s => s.id)), new Set([second.id, third.id]));
       assert.notEqual((await alice.login('alice')).id, member.id);
       assert.deepEqual((await list(alice)).studios, []);
+    });
+    await t.test('공통 역할은 운영자가 관리하고 공개 모집 글에서만 설명과 함께 검색한다', async () => {
+      const admin = '/operator/recruitment-roles';
+      assert.equal((await guest.call(admin)).status, 401);
+      assert.equal((await alice.call(admin, 'POST', { name: '음향' })).status, 403);
+      for (const name of ['  ', '가'.repeat(33), '음\n향'])
+        assert.equal((await owner.call(admin, 'POST', { name })).status, 400);
+      const sound = await owner.ok<ManagedRole>(admin, 'POST', { name: ' 음향 ' });
+      const art = await owner.ok<ManagedRole>(admin, 'POST', { name: '그림' });
+      assert.equal((await owner.call(admin, 'POST', { name: '음향'.normalize('NFD') })).status, 409);
+      assert.equal(sound.name, '음향');
+      const endpoint = admin + '/' + sound.id;
+      const rename = { name: '소리', active: true, revision: 1 };
+      assert.equal((await alice.call(endpoint, 'PUT', rename)).status, 403);
+      assert.equal((await owner.call(endpoint, 'PUT', { ...rename, name: '그림' })).status, 409);
+      const project = (name: string) => owner.ok<ProjectSummary>('/me/projects', 'POST',
+        { owner: 'personal', kind: 'other', name, requestId: randomUUID() });
+      const door = await project('열쇠와 문');
+      const garden = await project('정원 가꾸기');
+      const calendar = await project('함께 쓰는 달력');
+      const path = (id: string) => '/me/projects/' + id + '/recruit';
+      const ad = { content: '문이 열릴 때 들릴 효과음 만들기', published: true, revision: 0 };
+      const roles = { ...ad, roleIds: [sound.id, art.id] };
+      assert.equal((await owner.call('/me/projects/' + door.id + '/intro', 'PUT', roles)).status, 400);
+      assert.equal((await owner.call(path(door.id), 'PUT', { ...ad, roleIds: [art.id, art.id] })).status, 400);
+      assert.equal((await owner.call(path(door.id), 'PUT', { ...ad, roleIds: [randomUUID()] })).status, 409);
+      await owner.ok(path(door.id), 'PUT', roles);
+      await owner.ok(path(garden.id), 'PUT', { ...ad, content: '배경 음악 작곡', roleIds: [sound.id] });
+      await owner.ok(path(calendar.id), 'PUT', { ...ad, content: '이용 안내를 수어 영상으로 만들기' });
+      const search = (roleId = '', q = '') => guest.ok<ProjectSearchItem[]>('/projects?' +
+        new URLSearchParams({ section: 'recruit', q, ...(roleId ? { roleId } : {}) }));
+      assert.equal((await guest.call('/projects?roleId=' + sound.id)).status, 400);
+      assert.equal((await search(sound.id)).length, 2);
+      assert.deepEqual((await search(sound.id, '효과음')).map(p => p.id), [door.id]);
+      assert.deepEqual(await search(sound.id, '수어'), []);
+      assert.equal((await search('', '수어'))[0]?.id, calendar.id);
+      await owner.ok(endpoint, 'PUT', rename);
+      assert.equal((await owner.call(endpoint, 'PUT', rename)).status, 409);
+      assert.deepEqual((await search(sound.id, '음악'))[0]?.roles, [{ id: sound.id, name: '소리' }]);
+      await owner.ok(endpoint, 'PUT', { ...rename, active: false, revision: 2 });
+      assert.deepEqual(await guest.ok('/recruitment-roles'), [{ id: art.id, name: '그림' }]);
+      assert.deepEqual(await search(sound.id), []);
+      assert.deepEqual((await guest.ok('/projects/' + door.id + '/recruit')).roles, [{ id: art.id, name: '그림' }]);
+      assert.equal((await search('', '효과음')).length, 1);
+      assert.equal((await owner.call(path(calendar.id), 'PUT', { ...roles, revision: 1 })).status, 409);
+      assert.equal((await search('', '수어')).length, 1);
+      await owner.ok(path(door.id), 'PUT', { ...ad, revision: 1 });
+      await owner.ok(path(garden.id), 'PUT', { ...ad, revision: 1, roleIds: [] });
+      await owner.ok(endpoint, 'PUT', { ...rename, revision: 3 });
+      assert.deepEqual((await search(sound.id)).map(p => p.id), [door.id]);
+      await owner.ok(path(door.id), 'PUT', { ...ad, revision: 2, published: false });
+      assert.deepEqual(await search(sound.id), []);
     });
     await t.test('개인·스튜디오 운영, 참여, 두 공개 글과 지원은 프로젝트마다 독립적이다', async () => {
       const person = await alice.ok<UserView>('/me');

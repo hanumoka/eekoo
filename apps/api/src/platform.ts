@@ -38,6 +38,7 @@ import {
   createStudio, myStudios, renameStudio, studioEffects, withdrawalStudios, withdrawFromStudios,
 } from "./studios.js";
 import { personalProjectCount, projectRequest, publicProjectPage, searchProjects, withdrawFromProjects } from "./projects.js";
+import { activeRoles, allRoles, manageRole } from "./recruitment-roles.js";
 import {
   checkImage,
   gameImagePath,
@@ -890,8 +891,10 @@ export class Platform {
       ensure(app, 404, "APP_NOT_FOUND");
       return app;
     }
+    if (method === "GET" && path === "/recruitment-roles") return activeRoles(db);
     if (method === "GET" && path === "/projects")
-      return searchProjects(db, z.enum(projectSections).parse(req.query.section ?? "intro"), String(req.query.q ?? ""));
+      return searchProjects(db, z.enum(projectSections).parse(req.query.section ?? "intro"), String(req.query.q ?? ""),
+        z.string().uuid().optional().parse(req.query.roleId));
     if (method === "GET" && segments[0] === "projects" && segments.length === 3)
       return publicProjectPage(db, at(1), z.enum(projectSections).parse(segments[2]));
     // DEC-0234: the public game list and game page need no login and return public fields only.
@@ -1312,6 +1315,12 @@ export class Platform {
       return screenshotLimit(db);
     if (segments[0] === "operator")
       ensure(a.operator, 403, "OPERATOR_REQUIRED");
+    if (path === "/operator/recruitment-roles") {
+      if (method === "GET") return allRoles(db);
+      if (method === "POST") return manageRole(db, a.id, body);
+    }
+    if (method === "PUT" && segments[0] === "operator" && segments[1] === "recruitment-roles" && segments.length === 3)
+      return manageRole(db, a.id, body, at(2));
     if (method === "GET" && path === "/operator/settings/game-version-review")
       return reviewSetting(db);
     if (method === "PUT" && path === "/operator/settings/game-version-review") {

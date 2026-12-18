@@ -318,3 +318,20 @@ FOR EACH ROW EXECUTE FUNCTION join_automatic_projects();
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS game_id uuid REFERENCES apps(id) ON DELETE SET NULL;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS game_revision integer NOT NULL DEFAULT 0;
 CREATE UNIQUE INDEX IF NOT EXISTS projects_game ON projects(game_id) WHERE game_id IS NOT NULL;
+
+-- Stable IDs keep a recruitment post linked across role renames and temporary pauses.
+CREATE TABLE IF NOT EXISTS recruitment_roles (
+  id uuid PRIMARY KEY,
+  name text NOT NULL,
+  active boolean NOT NULL DEFAULT true,
+  revision integer NOT NULL DEFAULT 1
+);
+CREATE UNIQUE INDEX IF NOT EXISTS recruitment_role_name ON recruitment_roles(lower(name));
+CREATE TABLE IF NOT EXISTS project_recruitment_roles (
+  project_id uuid NOT NULL,
+  section text NOT NULL DEFAULT 'recruit' CHECK (section='recruit'),
+  role_id uuid NOT NULL REFERENCES recruitment_roles(id),
+  PRIMARY KEY(project_id, role_id),
+  FOREIGN KEY(project_id, section) REFERENCES project_pages(project_id, section) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS recruitment_by_role ON project_recruitment_roles(role_id, project_id);

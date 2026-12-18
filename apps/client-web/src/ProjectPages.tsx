@@ -3,7 +3,7 @@ import { IconCheck, IconDeviceGamepad2, IconLink } from "@tabler/icons-react";
 import { api } from "@zm/api-client";
 import {
   projectApplicationSchema, projectPageSchema, projectSections, type ProjectAccess, type ProjectDetail,
-  type ProjectPage, type ProjectPublication, type ProjectSection,
+  type ProjectPage, type ProjectPublication, type ProjectSection, type RoleChoice,
 } from "@zm/platform-contracts";
 import { Link, paths } from "@zm/ui/router";
 import type { RunAction } from "@zm/ui/types";
@@ -22,21 +22,27 @@ export function ProjectPages({ project, pages, ...controls }: Controls & {
       </button>)}
     </div>
     {projectSections.map(key => <div key={key} hidden={selected !== key}>
-      <Editor id={project.id} section={key} page={pages[key]} {...controls} />
+      <Editor id={project.id} section={key} page={pages[key]} roles={project.roleChoices ?? []} {...controls} />
     </div>)}
   </section>;
 }
 
-function Editor({ id, section, page, run, busy }: Controls & { id: string; section: ProjectSection; page: ProjectPage }) {
+function Editor({ id, section, page, roles, run, busy }: Controls & {
+  id: string; section: ProjectSection; page: ProjectPage; roles: RoleChoice[];
+}) {
   const [draft, edit] = useState<ProjectPage | null>(null);
   const value = draft ?? page;
   const name = titles[section];
   const parsed = projectPageSchema.safeParse(value);
-  const changed = value.content.trim() !== page.content || value.published !== page.published;
+  const selected = new Set(value.roleIds);
+  const original = new Set(page.roleIds);
+  const missing = [...selected].filter(id => !roles.some(role => role.id === id && (role.active || original.has(id))));
+  const changed = value.content.trim() !== page.content || value.published !== page.published ||
+    selected.size !== original.size || [...selected].some(id => !original.has(id));
   const stale = page.revision !== value.revision;
   const to = paths.publication(id, section);
   const [copy, setCopy] = useState("");
-  const disabled = !changed || stale || busy || !parsed.success;
+  const disabled = !changed || stale || busy || !parsed.success || missing.length > 0;
   return <form aria-label={name} onSubmit={event => {
     event.preventDefault();
     if (disabled || !parsed.success) return;
@@ -51,6 +57,23 @@ function Editor({ id, section, page, run, busy }: Controls & { id: string; secti
     <textarea id={section} value={value.content} disabled={busy} rows={8}
       placeholder={section === "intro" ? "만들고 있는 것과 목표를 소개해 주세요." : "함께할 일과 필요한 경험, 작업 방식을 적어 주세요."}
       onChange={e => edit({ ...value, content: e.target.value })} />
+    {section === "recruit" && <fieldset className="pr-roles" disabled={busy}>
+      <legend>필요한 역할 <small>선택 사항</small></legend>
+      <p>{roles.length ? "여러 개를 고를 수 있습니다. " : ""}역할을 고르지 않아도 설명으로 찾을 수 있습니다.</p>
+      <div>{roles.map(role => <label key={role.id}>
+        <input type="checkbox" checked={selected.has(role.id)}
+          onChange={e => {
+            if (e.target.checked) selected.add(role.id);
+            else selected.delete(role.id);
+            edit({ ...value, roleIds: [...selected] });
+          }} />
+        {role.name}{!role.active && " (사용 중지)"}
+      </label>)}</div>
+      {roles.some(role => !role.active) && <p>사용 중지한 역할은 지금 공개되지 않습니다. 선택을 유지하면 다시 사용할 때 표시됩니다.</p>}
+      {missing.length > 0 && <p role="alert">선택한 역할 중 지금 사용할 수 없는 역할이 있습니다.
+        <button type="button" onClick={() => edit({ ...value, roleIds: [...selected].filter(id => !missing.includes(id)) })}>
+          사용할 수 없는 역할 빼기</button></p>}
+    </fieldset>}
     <label className="pr-check"><input type="checkbox" disabled={busy} checked={value.published}
       onChange={e => edit({ ...value, published: e.target.checked })} />{name} 공개</label>
     <p>{value.published ? "저장하면 누구나 검색하고 읽을 수 있습니다." : "저장하면 프로젝트를 관리하는 사람만 읽을 수 있습니다."}</p>
@@ -84,6 +107,10 @@ export function Publication({ page, kind, access, fallback, busy, run }: Control
     <section className="pr-panel">
       <div className="pr-title"><h2>{titles[page.section]}</h2>
         {page.linked && <Link to={paths.publication(page.id, other)}>{titles[other]} 보기</Link>}</div>
+      {page.roles && page.roles.length > 0 && <div className="pr-role-links" aria-label="필요한 역할">
+        {page.roles.map(role => <Link key={role.id} to={`/?section=recruit&roleId=${role.id}`}
+          aria-label={`${role.name} 모집 글 찾기`}>{role.name}</Link>)}
+      </div>}
       <div className="pr-body">{page.content}</div>
       {page.game && <div className="pr-output">
         <IconDeviceGamepad2 aria-hidden="true" /><strong>{page.game.name}</strong>

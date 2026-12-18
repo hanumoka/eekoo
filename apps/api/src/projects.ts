@@ -9,6 +9,7 @@ import {
 import { ensure, hash, idSchema } from "./common.js";
 import { audit, one } from "./db.js";
 import { PUBLIC_GAME_SQL } from "./apps.js";
+import { editorRoles, roleFields, roleFilter, setRoles } from "./recruitment-roles.js";
 
 // Called inside the platform transaction. Only a published page can grant an outsider
 // access to a join action. No page text, applicant or account details in this query.
@@ -87,9 +88,11 @@ async function detail(db: PoolClient, userId: string, id: string): Promise<Proje
   const applications = await db.query<{ name: string | null; message: string }>(
     `SELECT u.profile_name AS name,a.message FROM project_applications a
      JOIN users u ON u.id=a.user_id WHERE a.project_id=$1 ORDER BY a.created_at DESC`, [id]);
-  const bySection = Object.fromEntries(pages.rows.map(({ section, ...page }) => [section, page]));
+  const bySection = Object.fromEntries(pages.rows.map(({ section, ...page }) => [section, page])) as Record<ProjectSection, ProjectPage>;
+  const { roleChoices, roleIds } = await editorRoles(db, id);
+  bySection.recruit.roleIds = roleIds;
   const gameLink = project.kind === "game" && !project.studio ? await gameOptions(db, id, userId) : undefined;
-  return { userId, ...project, pages: bySection as Record<ProjectSection, ProjectPage>, applications: applications.rows, gameLink };
+  return { userId, ...project, pages: bySection, roleChoices, applications: applications.rows, gameLink };
 }
 const dbPages = "SELECT section,content,published,revision FROM project_pages WHERE project_id=$1";
 
@@ -97,19 +100,25 @@ async function savePage(db: PoolClient, userId: string, id: string, section: Pro
   const input = projectPageSchema.parse(body);
   const project = await current(db, userId, id);
   ensure(project.canManage, 403, "PROJECT_MANAGER_REQUIRED", "이 프로젝트를 관리하는 사람만 저장할 수 있습니다.");
+  ensure(section === "recruit" || !input.roleIds, 400, "ROLES_ON_RECRUIT_ONLY");
   const saved = await one<ProjectPage>(db,
     `UPDATE project_pages SET content=$3, published=$4, revision=revision+1
      WHERE project_id=$1 AND section=$2 AND revision=$5 RETURNING content,published,revision`,
     [id, section, input.content, input.published, input.revision]);
   ensure(saved, 409, "REVISION_CONFLICT");
+  if (section === "recruit") {
+    // Omitting roleIds in an older client must not silently remove existing links.
+    if (input.roleIds) await setRoles(db, id, input.roleIds);
+    saved.roleIds = input.roleIds ?? (await editorRoles(db, id)).roleIds;
+  }
   await audit(db, userId, "project.page.saved", id, { section, published: input.published });
   return saved;
 }
 
 // Search and shared URLs use the same publication conditions. Game availability is independent.
-const publicFields = `p.id,p.name,p.kind,s.name AS "studioName",s.ended_at IS NOT NULL AS ended,page.content,
+const publicFields = (section: ProjectSection) => `p.id,p.name,p.kind,s.name AS "studioName",s.ended_at IS NOT NULL AS ended,page.content,
   CASE WHEN page.section='intro' AND ${PUBLIC_GAME_SQL}
-    THEN json_build_object('id',a.id,'name',v.manifest->>'name') END AS game`;
+    THEN json_build_object('id',a.id,'name',v.manifest->>'name') END AS game${section === "recruit" ? roleFields : ""}`;
 const publicSource = `FROM projects p
   JOIN project_pages page ON page.project_id=p.id
   LEFT JOIN studios s ON s.id=p.studio_id LEFT JOIN users u ON u.id=p.owner_id
@@ -118,18 +127,20 @@ const publicSource = `FROM projects p
   WHERE page.published AND u.status IS DISTINCT FROM 'withdrawn'
     AND (s.ended_at IS NULL OR page.section='intro')`;
 
-export async function searchProjects(db: PoolClient, section: ProjectSection, q: string): Promise<ProjectSearchItem[]> {
+export async function searchProjects(db: PoolClient, section: ProjectSection, q: string, roleId?: string): Promise<ProjectSearchItem[]> {
+  ensure(section === "recruit" || !roleId, 400, "ROLES_ON_RECRUIT_ONLY");
   const results = await db.query<ProjectSearchItem>(
-    `SELECT ${publicFields} ${publicSource}
+    `SELECT ${publicFields(section)} ${publicSource}
        AND page.section=$1 AND ($2='' OR strpos(lower(page.content),lower($2))>0
          OR (page.section='intro' AND strpos(lower(p.name),lower($2))>0))
+       ${roleFilter}
      ORDER BY p.created_at DESC,p.id LIMIT 200`,
-    [section, q.trim().slice(0, 100)]);
+    [section, q.trim().slice(0, 100), roleId ?? null]);
   return results.rows;
 }
 
 export async function publicProjectPage(db: PoolClient, id: string, section: ProjectSection): Promise<ProjectPublication> {
-  const page = await one<ProjectPublication>(db, `SELECT ${publicFields},page.section,page.revision,
+  const page = await one<ProjectPublication>(db, `SELECT ${publicFields(section)},page.section,page.revision,
       (s.ended_at IS NULL AND EXISTS (SELECT 1 FROM project_pages other WHERE other.project_id=p.id
         AND other.section<>page.section AND other.published)) AS linked
     ${publicSource} AND p.id=$1 AND page.section=$2`, [id, section]);

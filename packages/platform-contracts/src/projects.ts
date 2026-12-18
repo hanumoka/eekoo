@@ -28,8 +28,19 @@ export const newProjectSchema = z.discriminatedUnion("owner", [
 const plainText = (limit: number) => z.string().trim()
   .refine(value => !value.includes("\0"), "허용되지 않는 문자가 있습니다.")
   .refine(value => [...value].length <= limit, `${limit}자까지 입력할 수 있습니다.`);
+export const roleNameSchema = z.string()
+  .refine(value => !/[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u.test(value), "줄바꿈이나 제어 문자를 뺀 이름을 입력해 주세요.")
+  .transform(value => value.normalize("NFC").trim().replace(/\s+/gu, " "))
+  .refine(value => /[^\p{Cf}\s]/u.test(value) && [...value].length <= 32, "역할 이름을 1~32자로 입력해 주세요.");
+export interface RecruitmentRole { id: string; name: string }
+export interface ManagedRole extends RecruitmentRole { active: boolean; revision: number }
+export type RoleChoice = RecruitmentRole & { active: boolean };
+
+
 export const projectPageSchema = z.object({
   content: plainText(2000), published: z.boolean(), revision: z.number().int().nonnegative(),
+  roleIds: z.array(z.string().uuid().toLowerCase())
+    .refine(ids => ids.length === new Set(ids).size, "같은 역할은 한 번만 선택해 주세요.").optional(),
 }).strict().refine(page => !page.published || page.content.length > 0, "공개할 내용을 입력해 주세요.");
 export const projectApplicationSchema = z.object({
   message: plainText(500).refine(value => !!value, "함께하고 싶은 일을 입력해 주세요."),
@@ -53,6 +64,7 @@ export type ProjectPage = z.infer<typeof projectPageSchema>;
 export interface ProjectDetail extends ProjectSummary {
   userId: string;
   pages?: Record<ProjectSection, ProjectPage>;
+  roleChoices?: RoleChoice[];
   applications?: { name: string | null; message: string }[];
   gameLink?: ProjectGameLink;
 }
@@ -66,6 +78,7 @@ export interface ProjectPublication {
   content: string;
   revision: number;
   linked: boolean;
+  roles?: RecruitmentRole[];
   game: ProjectGame | null;
 }
 export interface ProjectAccess {
@@ -82,4 +95,4 @@ export interface ProjectGameLink {
   revision: number;
   choices: ProjectGame[];
 }
-export type ProjectSearchItem = Pick<ProjectPublication, "id" | "name" | "kind" | "studioName" | "ended" | "content" | "game">;
+export type ProjectSearchItem = Pick<ProjectPublication, "id" | "name" | "kind" | "studioName" | "ended" | "content" | "game" | "roles">;
