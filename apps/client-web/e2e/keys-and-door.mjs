@@ -115,7 +115,9 @@ async function test({ appId, projectId, detail, stop }) {
   const host = await open(1440, 900), guest = await open(390, 844);
   await host.goto('/');
   await host.getByRole('searchbox').fill('두 사람');
-  await host.getByRole('list', { name: '프로젝트 소개' }).getByText(name, { exact: true }).click();
+  // The project flow also publishes a namesake. Titles are not unique.
+  const intro = host.getByRole('list', { name: '프로젝트 소개' }).locator(`a[href="/projects/${projectId}/intro"]`);
+  await intro.getByText(name, { exact: true }).click();
   await host.getByRole('link', { name: '게임 보기' }).click();
   const shared = await host.getByLabel('공유 주소', { exact: true }).inputValue();
   assert.equal(shared, origin + '/games/' + appId);
