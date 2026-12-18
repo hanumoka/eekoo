@@ -1,0 +1,101 @@
+// Isolated accounts and a test destination. The browser never visits an external service.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const origin = process.env.ZM_WEB_URL;
+assert.equal(origin, 'http://localhost:14600');
+const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL ?? 'msedge' });
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const link = (page, name) => page.getByRole('link', { name, exact: true });
+const fits = async page => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width);
+const errors = [];
+async function signIn(page, subject) {
+  await page.getByRole('combobox', { name: '시험 사용자', exact: true }).selectOption(subject);
+  await page.getByRole('combobox', { name: '모의 로그인 제공자', exact: true }).selectOption('google');
+  await page.getByRole('checkbox').check();
+  await button(page, '모의 로그인').click();
+}
+try {
+  const maker = await browser.newPage({ baseURL: origin, viewport: { width: 1440, height: 900 } });
+  const visitor = await browser.newPage({ baseURL: origin, viewport: { width: 390, height: 844 } });
+  const stranger = await browser.newPage({ baseURL: origin });
+  for (const page of [maker, visitor, stranger]) page.on('pageerror', e => errors.push(e.message));
+  const studio = '우리의 주말 ' + crypto.randomUUID().slice(0, 6);
+  const address = 'https://calendar.example.test/weekend';
+  const message = '선택한 토요일을 일요일로 바꾸기 어려웠어요.';
+  await maker.goto('/login?next=/profile');
+  await signIn(maker, 'alice');
+  await button(maker, '스튜디오 만들기').click();
+  await maker.getByRole('textbox', { name: '스튜디오 이름' }).fill(studio);
+  await button(maker, '만들기').click();
+  await button(maker, studio + ' 이름 변경').waitFor();
+  await maker.goto('/my/projects/new');
+  await maker.getByLabel('운영 주체').selectOption({ label: studio });
+  await maker.getByLabel('프로젝트 종류').selectOption('web');
+  await maker.getByLabel('프로젝트 이름', { exact: true }).fill('모두의 달력');
+  await button(maker, '프로젝트 만들기').click();
+  await maker.locator('#intro').fill('친구들과 만날 수 있는 날짜를 골라 보세요.');
+  const api = '/v1' + new URL(maker.url()).pathname.replace('/my/', '/me/') + '/feedback';
+  await maker.getByLabel('프로젝트 소개 공개').check();
+  await maker.getByLabel('외부 링크', { exact: false }).fill(address);
+  const save = async () => {
+    await button(maker, '프로젝트 소개 저장').click();
+    await maker.getByText('프로젝트 소개를 저장했습니다.', { exact: true }).waitFor();
+    await button(maker, '안내 닫기').click();
+  };
+  await save();
+  const intro = await link(maker, '소개 보기').getAttribute('href');
+  await visitor.goto(intro);
+  await visitor.getByRole('heading', { name: '모두의 달력' }).waitFor();
+  assert.equal(await link(visitor, '로그인하고 의견 보내기').count(), 0);
+  await maker.getByLabel('소개에 링크 표시').check();
+  await save();
+  await visitor.reload();
+  await visitor.context().route(address, route => route.fulfill({ contentType: 'text/html; charset=utf-8',
+    body: '<label><input type="checkbox">토요일</label>' }));
+  const popup = visitor.waitForEvent('popup');
+  await link(visitor, '웹 서비스 열기').click();
+  const service = await popup;
+  await service.getByLabel('토요일').check();
+  await service.close();
+  await link(visitor, '로그인하고 의견 보내기').click();
+  await signIn(visitor, 'bob');
+  await button(visitor, '제작자에게 의견 보내기').click();
+  assert.equal(new URL(visitor.url()).pathname, intro);
+  const compose = visitor.getByLabel('이용 의견', { exact: true });
+  const submit = button(visitor, '의견 보내기');
+  await compose.fill('   ');
+  assert.ok(await submit.isDisabled());
+  await compose.fill('가'.repeat(501));
+  assert.ok(await submit.isDisabled());
+  await compose.fill(message);
+  await fits(visitor);
+  assert.equal((await (await maker.request.get(api)).json()).items.length, 0);
+  await submit.click();
+  await visitor.getByText('제작자에게 의견을 보냈습니다.').waitFor();
+  assert.equal((await visitor.request.get(api)).status(), 404);
+  await maker.reload();
+  await button(maker, '받은 의견 1').click();
+  await maker.getByText(message, { exact: true }).waitFor();
+  await fits(maker);
+  await stranger.goto(intro);
+  await link(stranger, '웹 서비스 열기').waitFor();
+  assert.ok(!(await stranger.locator('main').innerText()).includes(message));
+  assert.equal((await stranger.request.get(api)).status(), 401);
+  assert.ok(!(await (await stranger.request.get('/v1' + intro)).text()).includes(message));
+  const result = await stranger.request.get('/v1/projects?section=intro&q=' + encodeURIComponent(message));
+  assert.deepEqual(await result.json(), []);
+  await button(visitor, '제작자에게 의견 보내기').click();
+  await compose.fill('더 큰 달력이 있으면 좋겠어요.');
+  await maker.getByLabel('소개에 링크 표시').uncheck();
+  await save();
+  const pending = visitor.waitForResponse(r => r.url() === origin + api && r.request().method() === 'POST');
+  await submit.click();
+  assert.equal((await pending).status(), 409);
+  await link(visitor, '웹 서비스 열기').waitFor({ state: 'detached' });
+  assert.equal((await (await maker.request.get(api)).json()).items.length, 1);
+  assert.deepEqual(errors, []);
+  process.stdout.write('PASS 공개 결과물 확인, 로그인 복귀, 구독 없이 제작자만 받는 의견, 숨긴 링크의 새 의견 거부\n');
+} finally {
+  await browser.close();
+}

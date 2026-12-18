@@ -12,6 +12,7 @@ import { PUBLIC_GAME_SQL } from "./apps.js";
 import { editorRoles, roleFields, roleFilter, setRoles } from "./recruitment-roles.js";
 import { applicationDiscussion, receivedApplications, replyToApplication, sentApplications } from "./application-discussions.js";
 import { myJoinRequests, participation, pendingRequests, requestParticipation, resolveParticipation } from "./project-approval.js";
+import { feedbackInbox, sendFeedback } from "./project-feedback.js";
 
 // Called inside the platform transaction. Only a published page can grant an outsider
 // access to a join action. No page text, applicant or account details in this query.
@@ -94,7 +95,8 @@ async function detail(db: PoolClient, userId: string, id: string): Promise<Proje
   const { roleChoices, roleIds } = await editorRoles(db, id);
   bySection.recruit.roleIds = roleIds;
   const gameLink = project.kind === "game" && !project.studio ? await gameOptions(db, id, userId) : undefined;
-  return { ...own, pages: bySection, roleChoices, applications, gameLink,
+  const feedback = await one<{ count: number }>(db, "SELECT count(*)::int AS count FROM project_feedback WHERE project_id=$1", [id]);
+  return { ...own, pages: bySection, roleChoices, applications, gameLink, feedbackCount: feedback?.count ?? 0,
     pendingRequests: project.studio ? await pendingRequests(db, id) : undefined };
 }
 const editorFields = `content,published,revision,
@@ -243,6 +245,14 @@ export async function projectRequest(db: PoolClient, userId: string, method: str
     }
     if (route.length === 1 && method === "GET") return detail(db, userId, id);
     if (route.length === 2) {
+      if (route[1] === "feedback") {
+        if (method === "POST") return sendFeedback(db, userId, await publicProjectPage(db, id, "intro"), body);
+        if (method === "GET") {
+          const project = await current(db, userId, id);
+          ensure(project.canManage, 404, "PROJECT_NOT_FOUND", "받은 의견을 확인할 수 없습니다.");
+          return feedbackInbox(db, userId, id, before);
+        }
+      }
       if (method === "PUT" && route[1] === "game") return linkGame(db, userId, id, body);
       if (method === "PUT") return savePage(db, userId, id, z.enum(projectSections).parse(route[1]), body);
       if (method === "POST" && route[1] === "join") return join(db, userId, id, body);
@@ -265,5 +275,6 @@ export async function withdrawFromProjects(db: PoolClient, userId: string, expec
   await db.query("DELETE FROM project_applications WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_participants WHERE user_id=$1", [userId]);
   await db.query("DELETE FROM project_join_requests WHERE user_id=$1", [userId]);
+  await db.query("DELETE FROM project_feedback WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("UPDATE project_pages SET published=false WHERE project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
 }

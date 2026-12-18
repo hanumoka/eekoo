@@ -8,6 +8,7 @@ import {
 import { Link, paths } from "@zm/ui/router";
 import type { RunAction } from "@zm/ui/types";
 import { ParticipationControl } from "./Participation";
+import { FeedbackComposer } from "./ProjectFeedback";
 
 interface Controls { busy: boolean; run: RunAction }
 const titles = { intro: "프로젝트 소개", recruit: "모집 글" };
@@ -161,7 +162,10 @@ export function Publication({ page, kind, access, fallback, busy, run }: Control
         <Link className="button primary" to={paths.game(page.game.id)}>게임 보기</Link>
       </div>}
     </section>
+    {page.ended && (page.game || page.externalUrl) && <p>제작 팀이 활동을 마쳐 의견을 보낼 수 없습니다.</p>}
     {!page.ended && (!access ? fallback : <>
+      {page.section === "intro" && (page.game || page.externalUrl) &&
+        <FeedbackComposer key={page.revision + ":" + (page.game?.id ?? "")} page={page} busy={busy} run={run} />}
       <div className="pr-actions">
         {(access.canManage || access.participant) &&
           <Link className="button" to={paths.project(page.id)}>내 프로젝트에서 보기</Link>}

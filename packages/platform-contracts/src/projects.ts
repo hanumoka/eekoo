@@ -60,6 +60,17 @@ export const projectApplicationSchema = z.object({
   message: plainText(500).refine(value => !!value, "함께하고 싶은 일을 입력해 주세요."),
   revision: z.number().int().nonnegative(),
 }).strict();
+export const projectFeedbackSchema = z.object({
+  requestId: z.string().uuid(),
+  revision: z.number().int().nonnegative(),
+  gameId: z.string().uuid().nullable(), // null selects the introduction's published external link.
+  message: plainText(500).refine(value => /[^\p{Cf}\s]/u.test(value), "의견을 입력해 주세요."),
+}).strict();
+export interface FeedbackInbox {
+  userId: string;
+  items: { id: string; result: string; message: string; createdAt: string }[];
+  next: string | null;
+}
 
 export interface ProjectSummary {
   id: string;
@@ -122,6 +133,7 @@ export interface ProjectDetail extends ProjectSummary {
   userId: string;
   participation: Participation;
   pendingRequests?: PendingJoinRequest[];
+  feedbackCount?: number;
   pages?: Record<ProjectSection, ProjectPage>;
   roleChoices?: RoleChoice[];
   applications?: ReceivedApplication[];

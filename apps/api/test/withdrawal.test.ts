@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import pg from 'pg';
 import { createZip } from '@zm/cli';
 import { GAME_BUNDLE_LIMITS,type AppSessionView,type UserView,type WithdrawalPreview } from '@zm/platform-contracts';
-import type { MyStudios, StudioView } from '@zm/platform-contracts';
+import type { FeedbackInbox, MyStudios, StudioView } from '@zm/platform-contracts';
 import type { ApplicationDiscussion, ManagedRole, MyProjects, ProjectDetail, ProjectSearchItem, ProjectSummary } from '@zm/platform-contracts';
 import { Database } from '../src/db.js';
 import { workOnce } from '../src/worker.js';
@@ -427,6 +427,101 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.equal((await owner.call(otherPath + '/join-requests/' + pending.id + '/approve', 'POST', {})).status, 404);
       assert.equal((await db.pool.query('SELECT 1 FROM project_join_requests WHERE user_id=$1', [person.id])).rowCount, 0);
     });
+    await t.test('구독 없이 공개 결과물에 의견을 보낸다. 개인 운영자나 현재 스튜디오 관리자만 읽는다', async () => {
+      const maker = new Client(base);
+      const author = await maker.login('bob');
+      const member = await alice.ok<UserView>('/me');
+      const team = await maker.ok<StudioView>('/me/studios', 'POST', { name: '달력 제작팀', requestId: randomUUID() });
+      const create = (studio: boolean) => maker.ok<ProjectSummary>('/me/projects', 'POST', {
+        name: '요일 찾기', kind: 'tool', requestId: randomUUID(),
+        ...(studio ? { owner: 'studio', studioId: team.id, external: { allowed: true, mode: 'free' } } : { owner: 'personal' }),
+      });
+      const personal = await create(false), shared = await create(true);
+      const project = '/me/projects/' + personal.id;
+      const studio = '/me/projects/' + shared.id;
+      const path = project + '/feedback', teamPath = studio + '/feedback';
+      const intro = { content: '달력을 확인해 보세요.', published: true, revision: 0 };
+      const externalLink = { url: 'https://calendar.example.test/month?mode=pick', published: true };
+      const post = { requestId: randomUUID(), revision: 1, gameId: null, message: '  음력 날짜도 궁금해요.  ' };
+      assert.equal((await alice.call(path, 'POST', post)).status, 404);
+      await maker.ok(project + '/intro', 'PUT', intro);
+      assert.equal((await alice.call(path, 'POST', post)).status, 409);
+      await maker.ok(project + '/intro', 'PUT', { ...intro, revision: 1, externalLink });
+      await maker.ok(studio + '/intro', 'PUT', { ...intro, externalLink });
+      const personalPost = { ...post, revision: 2 };
+      assert.equal((await guest.call(path, 'POST', personalPost)).status, 401);
+      assert.equal((await guest.call(path)).status, 401);
+      for (const extra of [{ published: true }, { userId: author.id }, { recipient: member.id },
+        { message: '  ' }, { message: '가'.repeat(501) }]) {
+        assert.equal((await alice.call(path, 'POST', { ...personalPost, ...extra })).status, 400);
+      }
+      assert.equal((await alice.call(path, 'POST', post)).status, 409);
+      assert.equal((await alice.call(path, 'POST', { ...personalPost, gameId: randomUUID() })).status, 409);
+      await Promise.all([1, 2].map(() => alice.ok(path, 'POST', personalPost)));
+      assert.equal((await alice.call(path, 'POST', { ...personalPost, message: '수정' })).status, 409);
+      assert.equal((await alice.call(teamPath, 'POST', post)).status, 409);
+      assert.equal((await alice.call(path)).status, 404);
+      assert.equal((await owner.call(path)).status, 404);
+      const inbox = await maker.ok<FeedbackInbox>(path);
+      assert.equal(inbox.items.length, 1);
+      assert.deepEqual(Object.keys(inbox.items[0]!).sort(), ['createdAt', 'id', 'message', 'result']);
+      assert.equal(inbox.items[0]?.result, 'calendar.example.test');
+      assert.equal(inbox.items[0]?.message, post.message.trim());
+      assert.equal((await maker.ok<ProjectDetail>(project)).feedbackCount, 1);
+      assert.equal((await maker.ok<FeedbackInbox>(teamPath)).items.length, 0);
+      assert.equal(JSON.stringify(await guest.ok('/projects/' + personal.id + '/intro')).includes('음력'), false);
+      assert.deepEqual(await guest.ok('/projects?section=intro&q=' + encodeURIComponent('음력')), []);
+      await maker.ok(project + '/intro', 'PUT', { ...intro, revision: 2, externalLink: { ...externalLink, published: false } });
+      assert.equal((await alice.call(path, 'POST', { ...post, revision: 3, requestId: randomUUID() })).status, 409);
+      for (let i = 0; i < 21; i++) {
+        await alice.ok(teamPath, 'POST', { ...post, requestId: randomUUID(), message: '날짜 ' + i });
+      }
+      const page = await maker.ok<FeedbackInbox>(teamPath);
+      assert.equal(page.items.length, 20);
+      assert.equal(page.items[0]?.message, '날짜 20');
+      const last = await maker.ok<FeedbackInbox>(teamPath + '?before=' + page.next);
+      assert.deepEqual(last.items.map(item => item.message), ['날짜 0']);
+      assert.equal(last.next, null);
+      await owner.ok(studio + '/join', 'POST', { via: 'intro' });
+      assert.equal((await owner.call(teamPath)).status, 404);
+      assert.equal((await owner.ok<ProjectDetail>(studio)).feedbackCount, undefined);
+      await db.pool.query("INSERT INTO studio_members(studio_id,user_id,role) VALUES($1,$2,'member')", [team.id, member.id]);
+      assert.equal((await alice.call(teamPath)).status, 404);
+      await db.pool.query("UPDATE studio_members SET role='member' WHERE studio_id=$1 AND user_id=$2", [team.id, author.id]);
+      assert.equal((await maker.call(teamPath + '?before=' + page.next)).status, 404);
+      await db.pool.query("UPDATE studio_members SET role='admin' WHERE studio_id=$1 AND user_id=$2", [team.id, author.id]);
+      await db.pool.query("DELETE FROM studio_members WHERE studio_id=$1 AND user_id=$2", [team.id, member.id]);
+      const preview = await maker.ok<WithdrawalPreview>('/me/withdrawal');
+      assert.equal((await withdraw(maker, { ...preview })).result.status, 200);
+      const stale = await alice.call(teamPath, 'POST', { ...post, requestId: randomUUID() });
+      assert.equal(stale.data.code, 'FEEDBACK_CLOSED');
+      assert.equal((await owner.call(teamPath)).status, 404);
+      assert.equal((await db.pool.query('SELECT 1 FROM project_feedback WHERE project_id=$1', [shared.id])).rowCount, 21);
+      assert.equal((await db.pool.query('SELECT 1 FROM project_feedback WHERE project_id=$1', [personal.id])).rowCount, 0);
+    });
+
+    await t.test('공개 게임의 연결된 소개에서만 게임에 의견을 보내고 연결이 끊기면 예전 화면에서도 보낼 수 없다', async () => {
+      const puzzle = await game(owner, '두 개의 열쇠', true, '밤의 작업실');
+      const project = await owner.ok<ProjectSummary>('/me/projects', 'POST',
+        { owner: 'personal', name: '열쇠 만들기', kind: 'game', requestId: randomUUID() });
+      const url = '/me/projects/' + project.id;
+      const getGame = () => guest.ok('/games/' + puzzle.id);
+      const post = { requestId: randomUUID(), revision: 1, gameId: puzzle.id, message: '방 번호를 찾기 어려워요.' };
+      await owner.ok(url + '/game', 'PUT', { gameId: puzzle.id, revision: 0 });
+      assert.equal((await getGame()).projectId, undefined);
+      assert.equal((await alice.call(url + '/feedback', 'POST', post)).status, 404);
+      await owner.ok(url + '/intro', 'PUT', { content: '친구와 탈출하기', published: true, revision: 0 });
+      assert.equal((await getGame()).projectId, project.id);
+      await alice.ok(url + '/feedback', 'POST', post);
+      assert.equal(JSON.stringify(await getGame()).includes(post.message), false);
+      await owner.ok(url + '/game', 'PUT', { gameId: null, revision: 1 });
+      assert.equal((await getGame()).projectId, undefined);
+      assert.equal((await alice.call(url + '/feedback', 'POST', { ...post, requestId: randomUUID() })).status, 409);
+      const items = (await owner.ok<FeedbackInbox>(url + '/feedback')).items;
+      assert.equal(items.length, 1);
+      assert.equal(items[0]?.result, '두 개의 열쇠');
+    });
+
     await t.test('웹 서비스 주소는 공개를 선택한 소개에서만 보인다. 모집 글과 검색은 주소를 반환하지 않는다', async () => {
       const project = await owner.ok<ProjectSummary>('/me/projects', 'POST',
         { owner: 'personal', name: '여럿이 고르는 날짜', kind: 'web', requestId: randomUUID() });

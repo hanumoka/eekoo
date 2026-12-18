@@ -70,6 +70,8 @@ export function GamePage({
             </button>
           )}
         </div>
+        {game.projectId && <Link className="button" to={paths.publication(game.projectId, "intro")}>
+          프로젝트에서 의견 보내기</Link>}
         {!user && <p className="muted">소개는 로그인 없이 볼 수 있습니다. 플레이하려면 로그인해 주세요.</p>}
         {blocked && <p className="error-text">지금 계정 상태로는 플레이할 수 없습니다. 내 계정에서 확인해 주세요.</p>}
         <div className="share">

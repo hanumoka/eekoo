@@ -75,13 +75,14 @@ async function seed() {
     await api('/operator/apps/' + app.id + '/availability', 'PUT',
       { status: 'stopped', reason: '협동 게임 두 계정의 실행 종료 시험', revision: current.revision });
   }
-  return { appId: app.id, projectId: project.id, detail: () => api(path), stop };
+  return { appId: app.id, projectId: project.id, detail: () => api(path), feedback: () => api(path + '/feedback'), stop };
 }
 
 async function open(width, height) {
-  const page = await browser.newPage({ baseURL: origin, viewport: { width, height } });
+  const context = await browser.newContext({ baseURL: origin, viewport: { width, height } });
+  context.on('page', p => p.on('pageerror', () => errors.push('브라우저 오류')));
+  const page = await context.newPage();
   page.setDefaultTimeout(15000);
-  page.on('pageerror', () => errors.push('브라우저 오류'));
   page.on('websocket', ws => { if (ws.url().includes(':4325/')) errors.push('지속 연결'); });
   return page;
 }
@@ -109,7 +110,7 @@ async function capture(page, label) {
   assert.ok(dims[0] <= dims[1], '게임 가로 넘침');
   await page.screenshot({ path: join(out, label + '.png') });
 }
-async function test({ appId, projectId, detail, stop }) {
+async function test({ appId, projectId, detail, feedback, stop }) {
   step = '비회원 검색';
   browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL ?? 'msedge', headless: true });
   const host = await open(1440, 900), guest = await open(390, 844);
@@ -162,6 +163,21 @@ async function test({ appId, projectId, detail, stop }) {
   await button(two, '방 만들기').waitFor();
   await one.getByText('문이 열렸어요!').waitFor();
   await capture(host, 'desktop-win');
+  step = '게임을 마친 뒤 제작자에게만 의견 보내기';
+  const review = await guest.context().newPage();
+  await review.goto(shared);
+  await review.getByRole('link', { name: '프로젝트에서 의견 보내기' }).waitFor();
+  assert.equal(await review.evaluate(() => document.documentElement.scrollWidth), review.viewportSize().width);
+  await review.screenshot({ path: join(out, 'mobile-game-feedback.png'), fullPage: true });
+  await review.getByRole('link', { name: '프로젝트에서 의견 보내기' }).click();
+  await button(review, '제작자에게 의견 보내기').click();
+  const note = '방 번호를 적는 곳이 잘 보였어요.';
+  await review.getByLabel('이용 의견', { exact: true }).fill(note);
+  await button(review, '의견 보내기').click();
+  await review.getByText('제작자에게 의견을 보냈습니다.').waitFor();
+  assert.deepEqual((await feedback()).items.map(item => item.message), [note]);
+  await review.close();
+  console.log('PASS 게임 소개에서 연결된 공개 프로젝트를 찾아 제작자에게만 의견 전달');
   step = '회원과 참여 구분';
   for (const page of [host, guest]) {
     const mine = await (await page.request.get('/v1/me/projects')).json();

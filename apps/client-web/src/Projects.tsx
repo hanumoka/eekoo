@@ -10,6 +10,7 @@ import type { RunAction } from "@zm/ui/types";
 import { ProjectPages, Publication } from "./ProjectPages";
 import { ApplicationConversation, ApplicationLink } from "./ApplicationConversation";
 import { ParticipationControl, RequestNumber, ReviewRequest } from "./Participation";
+import { ReceivedFeedback } from "./ProjectFeedback";
 import { kinds, icons } from "./project-kinds";
 import desk from "./studio-desk.svg";
 import "./Projects.css";
@@ -58,9 +59,10 @@ export function Projects({ route, user, ready, revision, ...controls }: Controls
   if (!ready) return <p role="status">계정을 확인하고 있습니다.</p>;
   if (route.name === "publication") {
     if (!page) return published.status;
+    const hasResult = page.section === "intro" && (page.game || page.externalUrl);
     return <Publication {...controls} page={page} kind={kinds[page.kind]} access={access.data}
-      fallback={!user ? (page.section === "recruit" || page.studioName ? <Link className="button" to={paths.login(currentPath())}>
-        {page.section === "recruit" ? "로그인하고 지원하기" : "로그인하고 참여 조건 보기"}</Link> : null)
+      fallback={!user ? (page.section === "recruit" || page.studioName || hasResult ? <Link className="button" to={paths.login(currentPath())}>
+        {page.section === "recruit" ? "로그인하고 지원하기" : hasResult ? "로그인하고 의견 보내기" : "로그인하고 참여 조건 보기"}</Link> : null)
         : !userId ? <Link to={paths.account()}>계정 확인</Link> : access.status} />;
   }
   if (!userId) return <section className="pr"><h1>내 프로젝트</h1>
@@ -194,6 +196,7 @@ function Project({ project: p, ...controls }: Controls & { project: ProjectDetai
         </section>}
       </div>
       <aside>
+        {p.feedbackCount !== undefined && <ReceivedFeedback projectId={p.id} userId={p.userId} count={p.feedbackCount} />}
         {p.gameLink && <GameLink key={p.gameLink.revision} id={p.id} link={p.gameLink} {...controls} />}
         <section><h2>내 참여 상태</h2>
           <p>{!studio ? "개인 운영자" : !p.member ? "외부 참여자" : p.canManage ? "스튜디오 관리자" : "스튜디오 구성원"}

@@ -124,6 +124,28 @@
 .pr-thread p, .pr-origin p { white-space: pre-wrap; color: var(--z-text); margin-top: 4px; font-size: 16px; }
 .pr-talk .pr-older { margin: 12px auto 0; }
 .pr-talk form { margin-top: 20px; }
+.pr-feedback, .pr-inbox { overflow-wrap: anywhere; word-break: keep-all; }
+.pr :is(.pr-feedback, .pr-inbox) button.pr-disclose {
+  display: flex; align-items: center; gap: 8px; padding: 0 12px; margin: 0; min-height: 44px; width: 100%;
+  font-weight: 700; font-size: 17px; background: transparent; border: 0; color: var(--z-text);
+}
+.pr-disclose svg { color: var(--z-accent); }
+.pr-disclose svg:last-child { margin-left: auto; }
+.pr-disclose[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.pr button.pr-disclose:hover { color: var(--z-accent); }
+.pr button.pr-disclose:focus-visible { outline: 2px solid var(--z-accent); outline-offset: 3px; }
+.pr-feedback { padding-block: 8px; border-block: 1px solid var(--z-edge); }
+.pr-feedback form { padding: 8px 0 16px; }
+.pr-feedback :is(form > label, .pr-label) { margin-top: 16px; }
+.pr-feedback .pr-submit { margin-top: 16px; }
+.pr-feedback button.primary { margin-top: 0; }
+.pr-feedback .pr-sent { color: var(--z-good); }
+.pr-inbox article { padding-block: 16px; border-bottom: 1px solid var(--z-edge); }
+.pr-inbox article:last-child { border-bottom: 0; }
+.pr-inbox time { display: block; color: var(--z-dim); font-size: 13px; }
+.pr-inbox article p { white-space: pre-wrap; color: var(--z-text); }
+.pr-inbox > button { min-height: 44px; }
+.pr aside .pr-inbox { padding-block: 10px; }
 .pr-join, .pr-choice, .pr-request {
   display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; justify-content: space-between;
   word-break: keep-all; overflow-wrap: anywhere;
@@ -147,6 +169,7 @@
 .pr :is(.pr-response, .pr-thread, .pr-refresh):focus-visible { outline: 2px solid var(--z-accent); outline-offset: 2px; }
 @media (max-width: 530px) {
   .pr-submit { flex-direction: column; align-items: stretch; gap: 12px; }
+  .pr-feedback .pr-submit small { text-align: left; }
   .pr-submit button { justify-content: center; }
   .pr-origin { padding: 14px; }
   .pr-thread li { padding-inline: 0; }

@@ -287,6 +287,7 @@ export interface PublicGameSummary {
 }
 /** Public game page. Unavailable games answer 404 GAME_UNAVAILABLE without any game data (DEC-0254). */
 export interface PublicGameView extends PublicGameSummary {
+  projectId?: string;
   description: string;
   /** Screenshot URLs in upload order (DEC-0268 1-3). Same rule as `coverUrl`. */
   screenshots: string[];

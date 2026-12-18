@@ -320,8 +320,14 @@ export async function publicGame(
       [row.id],
     )
   ).rows.map((image) => publicImageUrl(row.id, image.id));
+  const project = await one<{ id: string }>(db,
+    `SELECT p.id FROM projects p JOIN project_pages intro ON intro.project_id=p.id
+     JOIN apps a ON a.id=p.game_id AND a.owner_id=p.owner_id
+     JOIN users u ON u.id=p.owner_id AND u.status<>'withdrawn'
+     WHERE p.game_id=$1 AND intro.section='intro' AND intro.published`, [row.id]);
   return {
     ...publicSummary(row),
+    ...(project && { projectId: project.id }),
     description: row.manifest.description,
     screenshots,
     controls: row.controls,

@@ -334,6 +334,20 @@ ALTER TABLE project_pages ADD COLUMN IF NOT EXISTS external_url text
   CHECK (external_url IS NULL OR (section='intro' AND external_url LIKE 'https://%' AND length(external_url)<=2048));
 ALTER TABLE project_pages ADD COLUMN IF NOT EXISTS link_published boolean NOT NULL DEFAULT false
   CHECK (NOT link_published OR external_url IS NOT NULL);
+CREATE TABLE IF NOT EXISTS project_feedback (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  position bigserial NOT NULL,
+  project_id uuid NOT NULL REFERENCES projects(id),
+  user_id uuid NOT NULL REFERENCES users(id),
+  request_id uuid NOT NULL,
+  intro_revision integer NOT NULL,
+  game_id uuid,
+  result text NOT NULL,
+  message text NOT NULL CHECK (length(trim(message)) BETWEEN 1 AND 500),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(user_id,request_id)
+);
+CREATE INDEX IF NOT EXISTS feedback_by_project ON project_feedback(project_id,position DESC);
 CREATE TABLE IF NOT EXISTS project_applications (
   project_id uuid NOT NULL REFERENCES projects(id),
   user_id uuid NOT NULL REFERENCES users(id),
