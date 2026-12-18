@@ -4,6 +4,7 @@ import { api, errorMessage } from "@zm/api-client";
 import { applicationReplySchema, type ApplicationDiscussion, type ApplicationSummary } from "@zm/platform-contracts";
 import { Link, paths } from "@zm/ui/router";
 import type { RunAction } from "@zm/ui/types";
+import { ParticipationControl } from "./Participation";
 
 const timestamp = new Intl.DateTimeFormat("ko-KR", {
   month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
@@ -113,6 +114,8 @@ export function ApplicationConversation({ userId, projectId, applicationId, busy
       <div><h2>{manager ? "받은 지원" : "보낸 지원"}</h2><SentAt value={thread.createdAt} /></div>
       <p>{thread.message}</p>
     </section>
+    <ParticipationControl participation={thread.participation} manager={manager} source={{ applicationId }}
+      projectId={projectId} busy={busy || loading} run={run} />
     {first > 1 && <button className="pr-older" disabled={loading || busy}
       onClick={() => void earlier(first)}>이전 답장 보기 ({first - 1})</button>}
     {thread.replies.length > 0 && <ol className="pr-thread" ref={history} aria-label="주고받은 답장" tabIndex={0}>

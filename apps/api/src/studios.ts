@@ -95,6 +95,8 @@ export async function withdrawFromStudios(db: PoolClient, userId: string, seen: 
   for (const team of effects) {
     if (team.effect === "end") {
       await db.query("UPDATE studios SET ended_at=now() WHERE id=$1", [team.id]);
+      await db.query(`UPDATE project_join_requests r SET status='closed',closed_at=now() FROM projects p
+        WHERE p.studio_id=$1 AND p.id=r.project_id AND r.status='pending'`, [team.id]);
       await audit(db, userId, "studio.ended", team.id);
     }
   }

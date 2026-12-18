@@ -336,6 +336,97 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.equal((await db.pool.query('SELECT 1 FROM application_replies WHERE application_id=$1', [id])).rowCount, 0);
       assert.equal((await owner.ok<ProjectDetail>(path)).applications?.length, 1);
     });
+    await t.test('승인제는 지원이나 대화와 별도로 본인 신청과 현재 스튜디오 관리자의 승인을 모두 요구한다', async () => {
+      const outsider = new Client(base);
+      const person = await outsider.login('bob');
+      const admin = (await owner.ok<UserView>('/me')).id;
+      const insider = (await alice.ok<UserView>('/me')).id;
+      const studio = await owner.ok<StudioView>('/me/studios', 'POST', { name: '보름달 팀', requestId: randomUUID() });
+      const create = (name: string, external: 'approval' | 'invite' | 'free' | null) =>
+        owner.ok<ProjectSummary>('/me/projects', 'POST', { name, kind: 'game', owner: 'studio',
+          studioId: studio.id, requestId: randomUUID(), memberMode: 'approval',
+          external: external ? { allowed: true, mode: external } : { allowed: false } });
+      const a = await create('밤 기차', 'approval');
+      const b = await create('낮 기차', 'approval');
+      const path = '/me/projects/' + a.id;
+      const requests = path + '/join-requests';
+      const publish = { content: '승객 그리기', published: true, revision: 0 };
+      await owner.ok(path + '/recruit', 'PUT', publish);
+      const via = { via: 'recruit' };
+      for (const mode of [null, 'invite', 'free'] as const) {
+        const other = '/me/projects/' + (await create('다른 조건', mode)).id;
+        await owner.ok(other + '/recruit', 'PUT', publish);
+        assert.equal((await outsider.call(other + '/join-requests', 'POST', via)).status, 403);
+      }
+      assert.equal((await guest.call(requests, 'POST', via)).status, 401);
+      assert.equal((await outsider.call(requests, 'POST', { ...via, userId: admin })).status, 400);
+      assert.equal((await outsider.call(requests, 'POST', {})).status, 404);
+      assert.equal((await outsider.call(requests, 'POST', { via: 'intro' })).status, 404);
+      await outsider.ok(path + '/applications', 'POST', { message: '참여하고 싶습니다.', revision: 1 });
+      const applicationId = (await outsider.ok<MyProjects>('/me/projects')).sentApplications[0]!.id;
+      const thread = path + '/applications/' + applicationId;
+      await owner.ok(thread + '/replies', 'POST', { message: '함께해요.', requestId: randomUUID() });
+      const initial = await outsider.ok<ApplicationDiscussion>(thread);
+      assert.equal('applicantId' in initial, false);
+      assert.equal(initial.participation?.state, 'available');
+      assert.deepEqual((await owner.ok<ProjectDetail>(path)).pendingRequests, []);
+      assert.equal((await alice.call(requests, 'POST', { applicationId })).status, 404);
+      const send = () => outsider.ok<{ id: string }>(requests, 'POST', { applicationId });
+      const action = (id: string, choice = 'approve') => requests + '/' + id + '/' + choice;
+      const first = await send();
+      assert.equal((await outsider.call(requests, 'POST', via)).status, 409);
+      assert.equal((await outsider.call(path)).status, 404);
+      assert.equal((await outsider.call(path + '/join', 'POST', via)).status, 403);
+      assert.equal((await outsider.ok<MyProjects>('/me/projects')).joinRequests[0]?.id, first.id);
+      assert.equal((await owner.ok<ApplicationDiscussion>(thread)).participation?.state, 'pending');
+      const manager = await owner.ok<ProjectDetail>(path);
+      assert.equal(manager.pendingRequests?.length, 1);
+      assert.equal(manager.pendingRequests?.[0]?.applicationId, applicationId);
+      assert.equal(manager.participantCount, 0);
+      assert.equal((await owner.call(action(first.id).replace(a.id, b.id), 'POST', {})).status, 404);
+      assert.equal((await outsider.call(action(first.id), 'POST', {})).status, 404);
+      assert.equal((await alice.call(action(first.id, 'cancel'), 'POST', {})).status, 404);
+      await outsider.ok(action(first.id, 'cancel'), 'POST', {});
+      const second = await send();
+      assert.equal((await owner.call(action(first.id), 'POST', {})).status, 404);
+      await owner.ok(action(second.id, 'decline'), 'POST', {});
+      assert.equal((await outsider.ok<ApplicationDiscussion>(thread)).participation?.state, 'declined');
+      assert.equal((await outsider.call(path)).status, 404);
+      const third = await send();
+      await db.pool.query("UPDATE projects SET external_mode='invite' WHERE id=$1", [a.id]);
+      await db.pool.query("UPDATE projects SET external_mode='approval' WHERE id=$1", [a.id]);
+      assert.equal((await owner.call(action(third.id), 'POST', {})).status, 404);
+      const final = await send();
+      await db.pool.query("INSERT INTO studio_members(studio_id,user_id,role) VALUES($1,$2,'member')", [studio.id, insider]);
+      const internal = await alice.ok<{ id: string }>(requests, 'POST', {});
+      assert.equal((await alice.ok<ProjectDetail>(path)).pendingRequests, undefined);
+      assert.equal((await alice.call(action(final.id), 'POST', {})).status, 404);
+      await db.pool.query("UPDATE studio_members SET role='member' WHERE user_id=$1 AND studio_id=$2", [admin, studio.id]);
+      assert.equal((await owner.call(action(final.id), 'POST', {})).status, 404);
+      await db.pool.query("UPDATE studio_members SET role='admin' WHERE user_id=$1 AND studio_id=$2", [admin, studio.id]);
+      const attempts = await Promise.all([owner.call(action(final.id), 'POST', {}), owner.call(action(final.id), 'POST', {})]);
+      assert.deepEqual(attempts.map(r => r.status).sort(), [200, 404]);
+      const joined = await outsider.ok<ProjectDetail>(path);
+      assert.equal(joined.participant, true);
+      assert.equal(joined.member, false);
+      assert.equal(joined.canManage, false);
+      assert.equal(joined.participantCount, 1);
+      assert.equal(joined.pages, undefined);
+      assert.equal((await outsider.ok<ApplicationDiscussion>(thread)).participation?.state, 'joined');
+      assert.deepEqual((await outsider.ok<MyStudios>('/me/studios')).studios, []);
+      assert.equal((await outsider.call('/me/projects/' + b.id)).status, 404);
+      assert.equal((await outsider.call(requests, 'POST', via)).status, 403);
+      await owner.ok(action(internal.id), 'POST', {});
+      assert.equal((await alice.ok<ProjectDetail>(path)).participant, true);
+      assert.equal((await owner.ok<ProjectDetail>(path)).participantCount, 2);
+      await db.pool.query('DELETE FROM studio_members WHERE studio_id=$1 AND user_id=$2', [studio.id, insider]);
+      const otherPath = '/me/projects/' + b.id;
+      await owner.ok(otherPath + '/recruit', 'PUT', publish);
+      const pending = await outsider.ok<{ id: string }>(otherPath + '/join-requests', 'POST', via);
+      assert.equal((await withdraw(outsider)).result.status, 200);
+      assert.equal((await owner.call(otherPath + '/join-requests/' + pending.id + '/approve', 'POST', {})).status, 404);
+      assert.equal((await db.pool.query('SELECT 1 FROM project_join_requests WHERE user_id=$1', [person.id])).rowCount, 0);
+    });
     await t.test('웹 서비스 주소는 공개를 선택한 소개에서만 보인다. 모집 글과 검색은 주소를 반환하지 않는다', async () => {
       const project = await owner.ok<ProjectSummary>('/me/projects', 'POST',
         { owner: 'personal', name: '여럿이 고르는 날짜', kind: 'web', requestId: randomUUID() });

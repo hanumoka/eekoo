@@ -9,6 +9,7 @@ import { currentPath, Link, navigate, paths, type Route } from "@zm/ui/router";
 import type { RunAction } from "@zm/ui/types";
 import { ProjectPages, Publication } from "./ProjectPages";
 import { ApplicationConversation, ApplicationLink } from "./ApplicationConversation";
+import { ParticipationControl, RequestNumber, ReviewRequest } from "./Participation";
 import { kinds, icons } from "./project-kinds";
 import desk from "./studio-desk.svg";
 import "./Projects.css";
@@ -67,7 +68,7 @@ export function Projects({ route, user, ready, revision, ...controls }: Controls
   </section>;
   if (route.name === "application") return <ApplicationConversation {...controls} userId={userId} revision={revision}
     projectId={route.id} applicationId={route.applicationId} />;
-  if (route.name === "projects") return list.data ? <ProjectList {...list.data} /> : list.status;
+  if (route.name === "projects") return list.data ? <ProjectList {...list.data} {...controls} /> : list.status;
   return <div className={route.name === "new-project" ? "pr pr-create" : "pr"}>
     <Link className="pr-back" to={paths.projects()}><IconArrowLeft size={18} />내 프로젝트</Link>
     {route.name === "new-project" ? (studios.data ? <CreateProject {...controls} studios={studios.data.studios} /> : studios.status)
@@ -75,17 +76,27 @@ export function Projects({ route, user, ready, revision, ...controls }: Controls
   </div>;
 }
 
-function ProjectList({ projects, sentApplications }: MyProjects) {
+function ProjectList({ projects, sentApplications, joinRequests = [], busy, run }: MyProjects & Controls) {
   const create = <Link className="button primary" to={paths.newProject()}><IconPlus size={19} />프로젝트 만들기</Link>;
-  const empty = !projects.length && !sentApplications.length;
+  const empty = !projects.length && !sentApplications.length && !joinRequests.length;
   return <section className="pr">
     <div className="pr-title"><h1>내 프로젝트</h1>{!empty && create}</div>
+    {joinRequests.length > 0 && <section className="pr-sent-list">
+      <h2>내 참여 신청 <span>{joinRequests.length}</span></h2>
+      {joinRequests.map(r => <div className="pr-request" key={r.id}>
+        <div><strong>{r.projectName}</strong><small>{r.studioName}</small></div>
+        {r.applicationId ? <Link to={paths.application(r.projectId, r.applicationId)}>지원 대화 보기</Link>
+          : r.via && <Link to={paths.publication(r.projectId, r.via)}>{r.via === "intro" ? "소개 보기" : "모집 글 보기"}</Link>}
+        {r.state === "pending" ? <ParticipationControl projectId={r.projectId} busy={busy} run={run}
+          participation={{ state: "pending", id: r.id }} /> : <p>참여 신청 거절됨</p>}
+      </div>)}
+    </section>}
     {sentApplications.length > 0 && <section className="pr-sent-list">
       <h2>보낸 지원 <span>{sentApplications.length}</span></h2>
       {sentApplications.map(a => <ApplicationLink key={a.id} entry={a} projectId={a.projectId}
         title={a.projectName} context={a.studioName ?? "개인 프로젝트"} />)}
     </section>}
-    {sentApplications.length > 0 && projects.length > 0 && <h2>관리하거나 참여하는 프로젝트</h2>}
+    {(sentApplications.length > 0 || joinRequests.length > 0) && projects.length > 0 && <h2>관리하거나 참여하는 프로젝트</h2>}
     {empty ? <div className="pr-panel pr-empty">
       <img alt="" src={desk} width="280" height="140" />
       <h2>첫 프로젝트를 시작해 보세요</h2>
@@ -158,8 +169,8 @@ function CreateProject({ studios, busy, run }: Controls & Pick<MyStudios, "studi
           {external && <label>외부 참여 방식<select value={external} onChange={e => setExternal(e.target.value as JoinMode)}>
             <option value="approval">승인제</option><option value="free">자유 참여</option><option value="invite">초대제</option>
           </select></label>}
-          {([member, external].some(mode => mode === "approval" || mode === "invite")) &&
-            <p>승인제와 초대제는 설정만 저장합니다. 아직 승인하거나 초대할 수 없습니다.</p>}
+          {[member, external].includes("approval") && <p>승인제에서는 스튜디오 관리자가 신청을 승인해야 참여할 수 있습니다.</p>}
+          {[member, external].includes("invite") && <p>초대제는 설정만 저장합니다. 아직 초대를 보낼 수 없습니다.</p>}
         </div>}
         <div className="pr-actions"><button className="primary" disabled={!parsed.success}>프로젝트 만들기</button></div>
       </fieldset>
@@ -192,11 +203,22 @@ function Project({ project: p, ...controls }: Controls & { project: ProjectDetai
             <dt>스튜디오 구성원</dt><dd>{modes[studio.memberMode]}</dd>
             <dt>외부 참여</dt><dd>{studio.externalMode ? modes[studio.externalMode] : "허용 안 함"}</dd>
           </dl>}
+          <ParticipationControl projectId={p.id} participation={p.participation} {...controls} />
           {p.member && !p.participant && studio?.memberMode === "free" &&
             <button disabled={controls.busy} onClick={() => void controls.run(async () => {
               await api(`${base}/${p.id}/join`, "POST", {});
             }, "프로젝트에 참여했습니다.")}>참여하기</button>}
         </section>
+        {!!p.pendingRequests?.length && <section>
+          <h2>참여 신청 <span>{p.pendingRequests.length}</span></h2>
+          {p.pendingRequests.map(r => <div className="pr-review" key={r.id}>
+            <strong>{r.name ?? "활동명 미설정"}{p.participation?.state === "pending" && p.participation.id === r.id && " (나)"}</strong>
+            <small>{r.member ? "스튜디오 구성원" : "외부 신청자"} · {new Date(r.createdAt).toLocaleString("ko-KR")}</small>
+            <RequestNumber id={r.id} />
+            {r.applicationId && <Link to={paths.application(p.id, r.applicationId)}>지원 대화 보기</Link>}
+            <ReviewRequest projectId={p.id} id={r.id} {...controls} />
+          </div>)}
+        </section>}
         {p.applications && <section><h2>받은 지원 <span>{p.applications.length}</span></h2>
           {!p.applications.length && <p>모집 글로 받은 지원이 여기에 표시됩니다.</p>}
           {p.applications.map(a => <ApplicationLink key={a.id} entry={a} projectId={p.id} title={a.name ?? "활동명 미설정"} />)}

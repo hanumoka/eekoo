@@ -7,6 +7,7 @@ import {
 } from "@zm/platform-contracts";
 import { Link, paths } from "@zm/ui/router";
 import type { RunAction } from "@zm/ui/types";
+import { ParticipationControl } from "./Participation";
 
 interface Controls { busy: boolean; run: RunAction }
 const titles = { intro: "프로젝트 소개", recruit: "모집 글" };
@@ -186,6 +187,8 @@ export function Publication({ page, kind, access, fallback, busy, run }: Control
           {message && !parsed.success && <p role="alert">{parsed.error.issues[0]?.message}</p>}
           <button className="primary" disabled={busy || !parsed.success}>지원 보내기</button>
         </form>}
+      <ParticipationControl participation={access.participation} source={{ via: page.section }}
+        projectId={page.id} busy={busy} run={run} />
     </>)}
   </article>;
 }

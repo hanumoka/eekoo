@@ -285,6 +285,41 @@ CREATE TABLE IF NOT EXISTS project_participants (
   PRIMARY KEY(project_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS project_participants_user ON project_participants(user_id);
+-- A recruitment application is a conversation. Only a separate, current request can be approved.
+CREATE TABLE IF NOT EXISTS project_join_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES projects(id),
+  user_id uuid NOT NULL REFERENCES users(id),
+  member boolean NOT NULL,
+  status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','declined','cancelled','closed')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  closed_at timestamptz,
+  CHECK ((status='pending') = (closed_at IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_pending_project_join
+  ON project_join_requests(project_id,user_id) WHERE status='pending';
+CREATE INDEX IF NOT EXISTS join_requests_by_user ON project_join_requests(user_id,project_id,created_at DESC);
+
+-- Switching back to approval must never revive a request from a previous policy or membership.
+CREATE OR REPLACE FUNCTION close_changed_project_requests() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE project_join_requests SET status='closed',closed_at=now()
+    WHERE project_id=NEW.id AND status='pending' AND
+      ((member AND OLD.member_mode IS DISTINCT FROM NEW.member_mode)
+        OR (NOT member AND OLD.external_mode IS DISTINCT FROM NEW.external_mode));
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER close_changed_project_requests AFTER UPDATE OF member_mode,external_mode ON projects
+FOR EACH ROW EXECUTE FUNCTION close_changed_project_requests();
+CREATE OR REPLACE FUNCTION close_changed_membership_requests() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE project_join_requests r SET status='closed',closed_at=now() FROM projects p
+    WHERE r.project_id=p.id AND r.status='pending' AND p.studio_id=coalesce(NEW.studio_id,OLD.studio_id)
+      AND r.user_id=coalesce(NEW.user_id,OLD.user_id);
+  RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER close_changed_membership_requests AFTER INSERT OR DELETE ON studio_members
+FOR EACH ROW EXECUTE FUNCTION close_changed_membership_requests();
 CREATE TABLE IF NOT EXISTS project_pages (
   project_id uuid NOT NULL REFERENCES projects(id),
   section text NOT NULL CHECK (section IN ('intro','recruit')),

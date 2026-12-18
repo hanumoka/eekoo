@@ -6,6 +6,7 @@ import {
 } from "@zm/platform-contracts";
 import { ensure } from "./common.js";
 import { one } from "./db.js";
+import { participation } from "./project-approval.js";
 
 const summary = `a.id,a.message,a.created_at AS "createdAt",
   coalesce(last_reply.position,0) AS "replyCount",last_reply.side AS "lastFrom"`;
@@ -37,8 +38,8 @@ export async function receivedApplications(db: PoolClient, projectId: string) {
 // Check the specific application, its project and the caller on every read and write.
 // Closing the public posting stops new applications but does not publish or erase this discussion.
 async function authorized(db: PoolClient, userId: string, projectId: string, applicationId: string) {
-  const row = await one<Omit<ApplicationDiscussion, "userId" | "replies">>(db,
-    `SELECT ${summary},${project},u.profile_name AS name,page.published AS recruiting,
+  const row = await one<Omit<ApplicationDiscussion, "userId" | "replies" | "participation"> & { applicantId: string }>(db,
+    `SELECT ${summary},${project},u.profile_name AS name,page.published AS recruiting,a.user_id AS "applicantId",
        CASE WHEN a.user_id=$1 THEN 'applicant' ELSE 'manager' END AS side
      ${source}
      JOIN users u ON u.id=a.user_id
@@ -54,12 +55,13 @@ async function authorized(db: PoolClient, userId: string, projectId: string, app
 const cursor = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(z.number().max(2147483647));
 export async function applicationDiscussion(db: PoolClient, userId: string, projectId: string,
   applicationId: string, before?: unknown): Promise<ApplicationDiscussion> {
-  const entry = await authorized(db, userId, projectId, applicationId);
+  const { applicantId, ...entry } = await authorized(db, userId, projectId, applicationId);
   const replies = await db.query<ApplicationReply>(
     `SELECT position,side,message,created_at AS "createdAt" FROM application_replies
        WHERE application_id=$1 AND ($2::integer IS NULL OR position<$2) ORDER BY position DESC LIMIT 30`,
     [applicationId, cursor.optional().parse(before) ?? null]);
-  return { ...entry, userId, replies: replies.rows.reverse() };
+  return { ...entry, userId, replies: replies.rows.reverse(),
+    participation: entry.studioName ? await participation(db, projectId, applicantId) : null };
 }
 
 export async function replyToApplication(db: PoolClient, userId: string, projectId: string,

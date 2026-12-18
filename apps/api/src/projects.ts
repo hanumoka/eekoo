@@ -11,6 +11,7 @@ import { audit, one } from "./db.js";
 import { PUBLIC_GAME_SQL } from "./apps.js";
 import { editorRoles, roleFields, roleFilter, setRoles } from "./recruitment-roles.js";
 import { applicationDiscussion, receivedApplications, replyToApplication, sentApplications } from "./application-discussions.js";
+import { myJoinRequests, participation, pendingRequests, requestParticipation, resolveParticipation } from "./project-approval.js";
 
 // Called inside the platform transaction. Only a published page can grant an outsider
 // access to a join action. No page text, applicant or account details in this query.
@@ -46,7 +47,8 @@ async function current(db: PoolClient, userId: string, id: string, via?: Project
 }
 
 export async function myProjects(db: PoolClient, userId: string): Promise<MyProjects> {
-  return { userId, projects: await visibleProjects(db, userId), sentApplications: await sentApplications(db, userId) };
+  return { userId, projects: await visibleProjects(db, userId), sentApplications: await sentApplications(db, userId),
+    joinRequests: await myJoinRequests(db, userId) };
 }
 
 export async function createProject(db: PoolClient, userId: string, body: unknown): Promise<ProjectSummary> {
@@ -84,14 +86,16 @@ export async function createProject(db: PoolClient, userId: string, body: unknow
 
 async function detail(db: PoolClient, userId: string, id: string): Promise<ProjectDetail> {
   const project = await current(db, userId, id);
-  if (!project.canManage) return { userId, ...project };
+  const own = { userId, ...project, participation: project.studio ? await participation(db, id, userId) : null };
+  if (!project.canManage) return own;
   const pages = await db.query<ProjectPage & { section: ProjectSection }>(dbPages, [id]);
   const applications = await receivedApplications(db, id);
   const bySection = Object.fromEntries(pages.rows.map(({ section, ...page }) => [section, page])) as Record<ProjectSection, ProjectPage>;
   const { roleChoices, roleIds } = await editorRoles(db, id);
   bySection.recruit.roleIds = roleIds;
   const gameLink = project.kind === "game" && !project.studio ? await gameOptions(db, id, userId) : undefined;
-  return { userId, ...project, pages: bySection, roleChoices, applications, gameLink };
+  return { ...own, pages: bySection, roleChoices, applications, gameLink,
+    pendingRequests: project.studio ? await pendingRequests(db, id) : undefined };
 }
 const editorFields = `content,published,revision,
   CASE WHEN external_url IS NOT NULL THEN json_build_object('url',external_url,'published',link_published) END AS "externalLink"`;
@@ -195,6 +199,7 @@ async function access(db: PoolClient, userId: string, id: string, section: Proje
   const p = await current(db, userId, id, section);
   const applied = await one<{ id: string }>(db, "SELECT id FROM project_applications WHERE project_id=$1 AND user_id=$2", [id, userId]);
   return { userId, participant: p.participant, canManage: p.canManage, canJoin: canJoin(p),
+    participation: p.studio ? await participation(db, id, userId) : null,
     applied: !!applied, applicationId: applied?.id ?? null };
 }
 
@@ -226,6 +231,10 @@ export async function projectRequest(db: PoolClient, userId: string, method: str
     if (method === "POST") return createProject(db, userId, body);
   } else {
     const id = idSchema.parse(route[0]);
+    if (method === "POST" && route[1] === "join-requests") {
+      if (route.length === 2) return requestParticipation(db, id, userId, body);
+      if (route.length === 4 && route[3]) return resolveParticipation(db, id, userId, idSchema.parse(route[2]), route[3], body);
+    }
     if (route[1] === "applications" && route[2]) {
       const applicationId = idSchema.parse(route[2]);
       if (method === "GET" && route.length === 3) return applicationDiscussion(db, userId, id, applicationId, before);
@@ -255,5 +264,6 @@ export async function withdrawFromProjects(db: PoolClient, userId: string, expec
     "개인 프로젝트 수가 바뀌었습니다. 탈퇴 화면을 다시 확인해 주세요.");
   await db.query("DELETE FROM project_applications WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_participants WHERE user_id=$1", [userId]);
+  await db.query("DELETE FROM project_join_requests WHERE user_id=$1", [userId]);
   await db.query("UPDATE project_pages SET published=false WHERE project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
 }

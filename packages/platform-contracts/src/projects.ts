@@ -103,11 +103,25 @@ export interface ApplicationDiscussion extends SentApplication {
   name: string | null;
   recruiting: boolean;
   replies: ApplicationReply[];
+  participation: Participation;
 }
-export interface MyProjects { userId: string; projects: ProjectSummary[]; sentApplications: SentApplication[] }
+export type Participation = { state: "available" | "declined" | "joined" }
+  | { state: "pending"; id: string } | null;
+export interface PendingJoinRequest {
+  id: string; name: string | null; member: boolean; createdAt: string; applicationId: string | null;
+}
+export interface MyJoinRequest {
+  id: string; projectId: string; projectName: string; studioName: string;
+  state: "pending" | "declined"; applicationId: string | null; via: ProjectSection | null;
+}
+export interface MyProjects {
+  userId: string; projects: ProjectSummary[]; sentApplications: SentApplication[]; joinRequests: MyJoinRequest[];
+}
 export type ProjectPage = z.infer<typeof projectPageSchema>;
 export interface ProjectDetail extends ProjectSummary {
   userId: string;
+  participation: Participation;
+  pendingRequests?: PendingJoinRequest[];
   pages?: Record<ProjectSection, ProjectPage>;
   roleChoices?: RoleChoice[];
   applications?: ReceivedApplication[];
@@ -129,6 +143,7 @@ export interface ProjectPublication {
 }
 export interface ProjectAccess {
   userId: string;
+  participation: Participation;
   participant: boolean;
   canManage: boolean;
   canJoin: boolean;
