@@ -4,6 +4,7 @@ import { api, errorMessage } from "@zm/api-client";
 import { studioNameSchema, type MyStudios, type StudioView } from "@zm/platform-contracts";
 import type { RunAction } from "@zm/ui/types";
 import studioDesk from "./studio-desk.svg";
+import { PeoplePanel, StudioInvites } from "./StudioPeople";
 
 interface Actions { busy: boolean; run: RunAction }
 type Edit = { kind: "create" } | { kind: "rename"; studio: StudioView };
@@ -59,6 +60,7 @@ export function Studios({ userId, revision, busy, run }: Actions & {
   userId: string; revision: number;
 }): React.JSX.Element {
   const [studios, setStudios] = useState<StudioView[] | null>(null);
+  const [inbox, setInbox] = useState<MyStudios>();
   const [failure, setFailure] = useState("");
   const [retry, setRetry] = useState(0);
   const [edit, setEdit] = useState<Edit | null>(null);
@@ -69,6 +71,7 @@ export function Studios({ userId, revision, busy, run }: Actions & {
       if (!active) return;
       if (result.userId !== userId) throw new Error("로그인 계정이 바뀌었습니다. 화면을 새로고침해 주세요.");
       setStudios(result.studios);
+      setInbox(result);
       setEdit(current => {
         if (current?.kind !== "rename") return current;
         const team = result.studios.find(item => item.id === current.studio.id);
@@ -105,6 +108,7 @@ export function Studios({ userId, revision, busy, run }: Actions & {
       <button type="button" disabled={busy} onClick={() => { setFailure(""); setRetry(n => n + 1); }}>다시 불러오기</button>
     </div> : !studios ? <p role="status">스튜디오를 불러오는 중입니다.</p> : <>
       {edit?.kind === "create" && <StudioEditor edit={edit} busy={busy} run={run} close={close} />}
+      {inbox?.userId===userId && !edit && <StudioInvites data={inbox} busy={busy} run={run} refresh={()=>setRetry(n=>n+1)} />}
       {!edit && !studios.length && <div className="studio-empty">
         <img src={studioDesk} alt="" width="280" height="140" />
         <h3>아직 소속된 스튜디오가 없습니다</h3>
@@ -128,6 +132,8 @@ export function Studios({ userId, revision, busy, run }: Actions & {
                 <IconPencil aria-hidden="true" size={17} stroke={1.65} />이름 변경
               </button>}
             </div>}
+          {!edit && <PeoplePanel team={team} revision={revision+retry} userId={userId} busy={busy} run={run}
+            refresh={()=>setRetry(n=>n+1)} />}
         </li>)}
       </ul>}
     </>}

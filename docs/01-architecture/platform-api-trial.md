@@ -17,12 +17,17 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | GET /auth/:provider/start | OAuth로 이동. 실제 설정이 없으면 503 |
 | GET /me | `UserView`. 클라이언트의 `/profile`은 `profileName`을 읽는다. 아직 활동명을 저장하지 않은 회원은 `null`이다. |
 | PUT /me/profile | `{profileName}` → `{profileName}`. 로그인한 회원 본인의 커뮤니티 활동명을 저장한다. 앞뒤 공백을 지우고 유니코드 코드 포인트 1~40개를 허용한다. 회원끼리 이름이 겹칠 수 있다. 게임에 표시하는 제작자 이름은 별도로 관리한다. |
-| GET /me/studios | → `{userId, studios}`. 로그인한 회원이 소속된 활동 중인 팀을 최근에 만든 순서로 돌려준다. 각 `StudioView`에는 `id`, `name`, `role`(`admin` 또는 `member`), `memberCount`, `revision`이 있다. |
+| GET /me/studios | → `{userId, studios, contact?, invitations?}`. 로그인한 회원이 소속된 활동 중인 팀을 최근에 만든 순서로 돌려준다. 각 `StudioView`에는 `id`, `name`, `role`(`admin` 또는 `member`), `memberCount`, `revision`이 있다. |
+| POST /me/studios/contact | `{enabled}`로 본인의 일회용 초대 번호를 만들거나 지운다. |
+| GET, POST /me/studios/:id/people | 구성원이 명단을 조회한다. 관리자는 `action`으로 초대·취소(`invite`, `cancel`), 후임 지명·취소(`nominate`, `revoke`), 이름과 수정 번호를 확인한 해산(`end`)을 요청한다. 지명받은 구성원은 `succeed`와 `accept`로 답한다. 수락 즉시 권한이 넘어간다. `leave`는 본인의 구성원 번호가 필요하다. |
+| POST /me/studios/:id/reply | 초대받은 회원만 `{id, accept}`로 팀 가입 여부를 정한다. |
 | POST /me/studios | `{name, requestId}` → `StudioView`. 서버가 세션의 회원을 첫 관리자로 등록하면서 스튜디오를 만든다. 이름은 앞뒤 공백을 지우고 유니코드 코드 포인트 1~40개를 허용한다. 같은 회원이 같은 UUID와 이름으로 재시도하면 현재 소속과 권한을 다시 확인해 같은 팀을 돌려준다. 같은 UUID에 다른 이름을 보내면 409 `IDEMPOTENCY_CONFLICT`. |
 | PUT /me/studios/:id | `{name, revision}` → `StudioView`. 해당 팀의 현재 관리자만 이름을 바꾼다. 일반 구성원은 403 `STUDIO_ADMIN_REQUIRED`, 소속되지 않았거나 활동을 종료한 팀은 404 `STUDIO_NOT_FOUND`, 수정 번호가 다르면 409 `REVISION_CONFLICT`. 서비스 운영 권한과 팀별 관리 권한은 별개다. |
 | GET /me/projects | → `{userId, projects, sentApplications, joinRequests}`. 개인 운영, 소속 팀, 실제 참여 중 하나라도 해당하는 프로젝트를 한 번씩 돌려준다. `member`는 스튜디오 소속, `participant`는 프로젝트 참여, `canManage`는 관리 권한이다. `sentApplications`에는 본인이 보낸 지원을, `joinRequests`에는 본인의 대기 중이거나 거절된 참여 신청을 담는다. 지원하거나 신청한 것만으로 접근 권한을 주지 않는다. |
 | POST /me/projects | `{owner, name, kind, requestId}` → `ProjectSummary`. 이름은 공백을 다듬어 1~60자, 종류는 `game`, `web`, `tool`, `other` 중 하나다. `personal`이면 로그인한 회원이 운영하고 참여한다. `studio`이면 현재 관리자만 `studioId`를 지정해 만든다. 같은 회원·UUID·내용으로 재시도하면 같은 프로젝트를 돌려준다. |
-| 스튜디오 개설 옵션 | `memberMode` 기본값은 `free`다. `automatic`은 현재 구성원과 새로 가입하는 구성원을 참여자로 등록한다. `external`은 기본 `{allowed:false}`, 허용 시 `{allowed:true,mode}`다. 내외부 모두 `free`, `approval`, `invite`가 가능하고 초대제에서는 조건만 저장한다. |
+| 스튜디오 개설 옵션 | `memberMode` 기본값은 `free`다. `automatic`은 현재 구성원과 새로 가입하는 구성원을 참여자로 등록한다. `external`은 기본 `{allowed:false}`, 허용 시 `{allowed:true,mode}`다. 내외부 모두 `free`, `approval`, `invite`가 가능하다. |
+| PUT, POST /me/projects/:id/admission | 관리자가 최신 `revision`으로 참여 조건을 바꾸거나(PUT), 목록에 있는 `id`와 `action`으로 초대·취소·해제·복귀(`invite`, `cancel`, `remove`, `restore`)를 요청한다(POST). |
+| POST /me/projects/:id/invitations/:inviteId | 내 활동의 `invitations`에서 받은 초대에 `{accept}`로 답한다. 처리 시 수신자와 현재 참여 조건을 다시 확인한다. |
 | GET /me/projects/activity | [내 활동](platform-trial.md#동료에게-작업을-맡기고-내-활동에서-이어가기)에서 참여 프로젝트, 담당 작업, 보낸 지원(`sentApplications`), 받은 제안(`receivedProposals`)을 구분한다. 담당 작업은 최근에 바뀐 순으로 반환한다. 참여가 끝나면 그 프로젝트의 작업은 제외한다. |
 | GET, PUT /me/collaboration | [새 협업 제안 받기](platform-trial.md#팀이-먼저-협업을-제안하기)는 처음에 꺼져 있다. 본인이 `{enabled,work,revision}`으로 저장한다. 맡고 싶은 일은 선택 사항이며 100자까지 쓴다. 수정 번호가 오래됐다면 409다. 프로필 기여 선택과 공유 링크에는 영향이 없다. |
 | GET /me/projects/:id/candidates | 개인 운영자와 현재 스튜디오 관리자가 `q`로 활동명과 맡고 싶은 일을 검색한다. 제안을 받기로 한 회원의 활동명, 맡고 싶은 일, 회원 프로필 번호와 제안용 번호를 최대 20명씩 준다. 다음 목록은 `before`로 조회한다. 이미 참여하거나 제안을 받은 사람과 관리자는 제외한다. 외부 참여를 닫으면 해당 스튜디오 구성원만 보인다. |

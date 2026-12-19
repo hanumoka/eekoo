@@ -212,6 +212,14 @@ export interface StudioView {
 export interface MyStudios {
   userId: string;
   studios: StudioView[];
+  contact?: string;
+  invitations?: { id: string; studioId: string; name: string }[];
+}
+export interface StudioPeople {
+  userId: string;
+  members: { id: string; name: string|null; role: StudioView["role"]; self: boolean }[];
+  invitations: { id: string; name: string|null }[];
+  succession: { id: string; sender: string; successor: string } | null;
 }
 export interface StudioWithdrawal {
   id: string;

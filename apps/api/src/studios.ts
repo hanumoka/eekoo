@@ -34,7 +34,12 @@ function view({ id, name, revision, role, memberCount }: StudioView): StudioView
 }
 
 export async function myStudios(db: PoolClient, userId: string): Promise<MyStudios> {
-  return { userId, studios: (await memberships(db, userId)).map(view) };
+  const contact = await one<{ address:string }>(db, "SELECT address FROM studio_contacts WHERE user_id=$1",[userId]);
+  const invitations = (await db.query<NonNullable<MyStudios["invitations"]>[number]>(`
+    SELECT i.id,s.id AS "studioId",s.name FROM studio_invitations i JOIN studios s ON s.id=i.studio_id
+    WHERE i.user_id=$1 AND s.ended_at IS NULL ORDER BY s.name,i.id`,[userId])).rows;
+  return { userId, studios: (await memberships(db, userId)).map(view),
+    ...(contact ? { contact: contact.address } : {}), ...(invitations.length ? { invitations } : {}) };
 }
 
 async function current(db: PoolClient, userId: string, id: string): Promise<StudioView> {
@@ -83,6 +88,18 @@ export async function studioEffects(db: PoolClient, userId: string): Promise<Stu
   }));
 }
 
+// Preserve public results and credit history. Invalidate all private activity and pending actions.
+export async function endStudio(db: PoolClient, userId: string, studioId: string) {
+  await db.query("UPDATE studios SET ended_at=now(),revision=revision+1 WHERE id=$1", [studioId]);
+  await db.query("DELETE FROM studio_invitations WHERE studio_id=$1",[studioId]);
+  await db.query(`UPDATE project_invitations i SET status='closed',closed_at=now(),close_reason='studio_ended'
+    FROM projects p WHERE p.studio_id=$1 AND i.project_id=p.id AND i.status='pending'`, [studioId]);
+  await db.query(`UPDATE project_join_requests r SET status='closed',closed_at=now(),close_reason='studio_ended'
+    FROM projects p WHERE p.studio_id=$1 AND p.id=r.project_id AND r.status='pending'`, [studioId]);
+  await db.query("DELETE FROM studio_members WHERE studio_id=$1",[studioId]);
+  await audit(db,userId,"studio.ended",studioId);
+}
+
 // DEC-0325/0326. Recompute at confirmation, before deleting any games or ending any team.
 export async function withdrawFromStudios(db: PoolClient, userId: string, seen: StudioWithdrawal[] = []): Promise<void> {
   const effects = await studioEffects(db, userId);
@@ -91,14 +108,10 @@ export async function withdrawFromStudios(db: PoolClient, userId: string, seen: 
   ensure(effects.length === seen.length && effects.every(({ id, name, effect }, i) =>
     id === seen[i]?.id && name === seen[i]?.name && effect === seen[i]?.effect),
     409, "WITHDRAWAL_STUDIOS_CHANGED", "소속이나 스튜디오 정보가 바뀌었습니다. 탈퇴 화면을 다시 확인해 주세요.");
-  if (!effects.length) return;
+  await db.query("DELETE FROM studio_contacts WHERE user_id=$1", [userId]);
+  await db.query("DELETE FROM studio_invitations WHERE user_id=$1", [userId]);
   for (const team of effects) {
-    if (team.effect === "end") {
-      await db.query("UPDATE studios SET ended_at=now() WHERE id=$1", [team.id]);
-      await db.query(`UPDATE project_join_requests r SET status='closed',closed_at=now() FROM projects p
-        WHERE p.studio_id=$1 AND p.id=r.project_id AND r.status='pending'`, [team.id]);
-      await audit(db, userId, "studio.ended", team.id);
-    }
+    if (team.effect === "end") await endStudio(db,userId,team.id);
   }
   await db.query("DELETE FROM studio_members WHERE user_id=$1", [userId]);
 }

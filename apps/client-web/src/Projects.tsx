@@ -15,6 +15,7 @@ import { NewsEditor, NewsReader } from "./ProjectNews";
 import { Outputs } from "./ProjectOutputs";
 import { Collaborators } from "./Collaboration";
 import { Activity, ProjectTasks, TaskPage } from "./ProjectTasks";
+import { AdmissionFields, AdmissionPanel, modes } from "./ProjectAdmission";
 import type { MyActivity, TaskDiscussion } from "@zm/platform-contracts";
 import { kinds, icons } from "./project-kinds";
 import desk from "./studio-desk.svg";
@@ -23,7 +24,6 @@ import "./Projects.css";
 interface Controls { busy: boolean; run: RunAction }
 type ProjectRoute = Extract<Route, { name: "news" | "activity" | "task" | "projects" | "new-project" | "project"
   | "application" | "publication" | "collaborators" | "proposal" }>;
-const modes = { free: "자유 참여", automatic: "자동 참여", approval: "승인제", invite: "초대제" };
 const base = "/me/projects";
 
 // The parent is keyed by account and URL. Keep an unsaved draft mounted while refreshing.
@@ -88,7 +88,7 @@ export function Projects({ route, user, ready, revision, ...controls }: Controls
     <Link className="button primary" to={user ? paths.account() : paths.login(currentPath())}>{user ? "계정 확인" : "로그인"}</Link>
   </section>;
   if (route.name === "news") return <NewsReader userId={userId} postId={route.id} revision={revision} />;
-  if (route.name === "activity") return activity.data ? <Activity data={activity.data} reload={activity.reload} /> : activity.status;
+  if (route.name === "activity") return activity.data ? <Activity {...controls} data={activity.data} reload={activity.reload} /> : activity.status;
   if (route.name === "task") return task.data ? <TaskPage {...controls} data={task.data} reload={task.reload} />
     : <section className="pr"><Link className="pr-back" to={paths.activity()}>내 활동으로</Link>{task.status}</section>;
   if (route.name === "collaborators") return !detail.data ? detail.status : detail.data.canManage
@@ -189,18 +189,7 @@ function CreateProject({ studios, busy, run }: Controls & Pick<MyStudios, "studi
         </div>
         {error && <p role="alert">{error}</p>}
         {studioId && <div className="pr-settings">
-          <label>스튜디오 구성원 참여 방식<select value={member} onChange={e => setMember(e.target.value as MemberMode)}>
-            {Object.entries(modes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select></label>
-          <p>{member === "automatic" ? "현재 구성원과 나중에 가입하는 구성원이 모두 참여합니다."
-            : "관리자도 다른 구성원처럼 참여 절차를 거쳐야 합니다."}</p>
-          <label className="pr-check"><input type="checkbox" checked={!!external}
-            onChange={e => setExternal(e.target.checked ? "approval" : null)} />스튜디오 외부 참여 허용</label>
-          {external && <label>외부 참여 방식<select value={external} onChange={e => setExternal(e.target.value as JoinMode)}>
-            <option value="approval">승인제</option><option value="free">자유 참여</option><option value="invite">초대제</option>
-          </select></label>}
-          {[member, external].includes("approval") && <p>승인제에서는 스튜디오 관리자가 신청을 승인해야 참여할 수 있습니다.</p>}
-          {[member, external].includes("invite") && <p>초대제는 설정만 저장합니다. 아직 초대를 보낼 수 없습니다.</p>}
+          <AdmissionFields member={member} setMember={setMember} external={external} setExternal={setExternal} />
         </div>}
         <div className="pr-actions"><button className="primary" disabled={!parsed.success}>프로젝트 만들기</button></div>
       </fieldset>
@@ -215,6 +204,8 @@ function Project({ project: p, ...controls }: Controls & { project: ProjectDetai
       {p.canManage && <Link className="button" to={paths.collaborators(p.id)}>동료 찾아 제안하기</Link>}
     </div>
     <p>{kinds[p.kind]} · {studio?.name ?? "개인 프로젝트"}</p>
+    {studio && p.admission && <AdmissionPanel key={p.id+p.admission.revision} data={p.admission}
+      studio={studio} projectId={p.id} {...controls} />}
     <div className="pr-grid">
       <div>{p.work && <ProjectTasks projectId={p.id} work={p.work} {...controls} />}
         {p.outputs && <Outputs project={p} outputs={p.outputs} {...controls} />}

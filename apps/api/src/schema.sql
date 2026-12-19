@@ -263,6 +263,25 @@ CREATE TABLE IF NOT EXISTS studio_members (
   PRIMARY KEY (studio_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS studio_members_user ON studio_members(user_id);
+ALTER TABLE studio_members ADD COLUMN IF NOT EXISTS id uuid NOT NULL DEFAULT gen_random_uuid();
+CREATE UNIQUE INDEX IF NOT EXISTS studio_members_address ON studio_members(id);
+CREATE TABLE IF NOT EXISTS studio_contacts (
+  user_id uuid PRIMARY KEY REFERENCES users(id),
+  address uuid NOT NULL UNIQUE DEFAULT gen_random_uuid()
+);
+CREATE TABLE IF NOT EXISTS studio_invitations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  studio_id uuid NOT NULL REFERENCES studios(id),
+  user_id uuid NOT NULL REFERENCES users(id),
+  UNIQUE(studio_id,user_id)
+);
+CREATE TABLE IF NOT EXISTS studio_successions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  studio_id uuid NOT NULL UNIQUE REFERENCES studios(id),
+  sender_id uuid NOT NULL REFERENCES studio_members(id) ON DELETE CASCADE,
+  successor_id uuid NOT NULL REFERENCES studio_members(id) ON DELETE CASCADE,
+  CHECK(sender_id <> successor_id)
+);
 
 -- A project is owned by exactly one person or studio. Management never implies team participation.
 CREATE TABLE IF NOT EXISTS projects (
@@ -376,21 +395,57 @@ CREATE TABLE IF NOT EXISTS project_join_requests (
 CREATE UNIQUE INDEX IF NOT EXISTS one_pending_project_join
   ON project_join_requests(project_id,user_id) WHERE status='pending';
 CREATE INDEX IF NOT EXISTS join_requests_by_user ON project_join_requests(user_id,project_id,created_at DESC);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS admission_revision integer NOT NULL DEFAULT 0;
+ALTER TABLE project_join_requests ADD COLUMN IF NOT EXISTS close_reason text;
+CREATE TABLE IF NOT EXISTS project_invitations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES projects(id),
+  user_id uuid NOT NULL REFERENCES users(id),
+  member boolean NOT NULL,
+  status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','declined','cancelled','closed')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  closed_at timestamptz,
+  close_reason text,
+  CHECK ((status='pending') = (closed_at IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS project_invite_pending ON project_invitations(project_id,user_id) WHERE status='pending';
+CREATE INDEX IF NOT EXISTS my_project_invites ON project_invitations(user_id) WHERE status='pending';
+CREATE TABLE IF NOT EXISTS project_auto_exclusions (
+  project_id uuid NOT NULL REFERENCES projects(id),
+  user_id uuid NOT NULL REFERENCES users(id),
+  PRIMARY KEY (project_id,user_id)
+);
 
 -- Switching back to approval must never revive a request from a previous policy or membership.
 CREATE OR REPLACE FUNCTION close_changed_project_requests() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  UPDATE project_join_requests SET status='closed',closed_at=now()
+  UPDATE project_join_requests SET status='closed',closed_at=now(),
+    close_reason=CASE WHEN member AND NEW.member_mode='automatic' THEN 'automatic' ELSE 'policy' END
     WHERE project_id=NEW.id AND status='pending' AND
       ((member AND OLD.member_mode IS DISTINCT FROM NEW.member_mode)
         OR (NOT member AND OLD.external_mode IS DISTINCT FROM NEW.external_mode));
+  UPDATE project_invitations SET status='closed',closed_at=now(),
+    close_reason=CASE WHEN member AND NEW.member_mode='automatic' THEN 'automatic' ELSE 'policy' END
+    WHERE project_id=NEW.id AND status='pending' AND
+      ((member AND OLD.member_mode IS DISTINCT FROM NEW.member_mode)
+        OR (NOT member AND OLD.external_mode IS DISTINCT FROM NEW.external_mode));
+  IF OLD.member_mode IS DISTINCT FROM NEW.member_mode THEN
+    DELETE FROM project_auto_exclusions WHERE project_id=NEW.id;
+    IF NEW.member_mode='automatic' THEN
+      INSERT INTO project_participants(project_id,user_id)
+        SELECT NEW.id,user_id FROM studio_members WHERE studio_id=NEW.studio_id ON CONFLICT DO NOTHING;
+    END IF;
+  END IF;
   RETURN NEW;
 END $$;
 CREATE OR REPLACE TRIGGER close_changed_project_requests AFTER UPDATE OF member_mode,external_mode ON projects
 FOR EACH ROW EXECUTE FUNCTION close_changed_project_requests();
 CREATE OR REPLACE FUNCTION close_changed_membership_requests() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  UPDATE project_join_requests r SET status='closed',closed_at=now() FROM projects p
+  UPDATE project_join_requests r SET status='closed',closed_at=now(),close_reason='membership' FROM projects p
+    WHERE r.project_id=p.id AND r.status='pending' AND p.studio_id=coalesce(NEW.studio_id,OLD.studio_id)
+      AND r.user_id=coalesce(NEW.user_id,OLD.user_id);
+  UPDATE project_invitations r SET status='closed',closed_at=now(),close_reason='membership' FROM projects p
     WHERE r.project_id=p.id AND r.status='pending' AND p.studio_id=coalesce(NEW.studio_id,OLD.studio_id)
       AND r.user_id=coalesce(NEW.user_id,OLD.user_id);
   RETURN NULL;
@@ -498,6 +553,7 @@ BEGIN
   INSERT INTO project_participants(project_id,user_id)
     SELECT p.id,NEW.user_id FROM projects p JOIN studios s ON s.id=p.studio_id
     WHERE p.studio_id=NEW.studio_id AND s.ended_at IS NULL AND p.member_mode='automatic'
+      AND NOT EXISTS (SELECT 1 FROM project_auto_exclusions e WHERE e.project_id=p.id AND e.user_id=NEW.user_id)
     ON CONFLICT DO NOTHING;
   RETURN NEW;
 END $$;

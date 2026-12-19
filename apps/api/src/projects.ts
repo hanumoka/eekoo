@@ -13,6 +13,7 @@ import { editorRoles, roleFields, roleFilter, setRoles } from "./recruitment-rol
 import { discussion, managerThreads, memberThreads, replyToThread } from "./application-discussions.js";
 import { candidates, propose } from "./project-proposals.js";
 import { myJoinRequests, participation, pendingRequests, requestParticipation, resolveParticipation } from "./project-approval.js";
+import { manageAdmission, projectAdmission, receivedInvitations, respondToInvitation } from "./project-admission.js";
 import { feedbackInbox, sendFeedback } from "./project-feedback.js";
 import { projectWork, taskRequest, taskList } from "./project-tasks.js";
 import { manageNews, readNews, subscription } from "./project-news.js";
@@ -105,6 +106,7 @@ async function detail(db: PoolClient, userId: string, id: string): Promise<Proje
   const gameLink = project.kind === "game" && !project.studio ? await gameOptions(db, id, userId) : undefined;
   const feedback = await one<{ count: number }>(db, "SELECT count(*)::int AS count FROM project_feedback WHERE project_id=$1", [id]);
   return { ...own, pages: bySection, roleChoices, applications, proposals, gameLink, feedbackCount: feedback?.count ?? 0,
+    admission: project.studio ? await projectAdmission(db, id, userId) : undefined,
     pendingRequests: await pendingRequests(db, id) };
 }
 const editorFields = `content,published,revision,
@@ -243,6 +245,7 @@ export async function projectRequest(db: PoolClient, userId: string, method: str
   if (method === "GET" && route.length === 1 && route[0] === "activity") {
     const projects = (await visibleProjects(db, userId)).filter(p => p.participant);
     return { userId, projects, tasks: await taskList(db, projects.map(p => p.id), userId),
+      invitations: await receivedInvitations(db, userId),
       sentApplications: await memberThreads(db, userId, "applications"),
       receivedProposals: await memberThreads(db, userId, "proposals") };
   }
@@ -251,6 +254,10 @@ export async function projectRequest(db: PoolClient, userId: string, method: str
     if (method === "POST") return createProject(db, userId, body);
   } else {
     const id = idSchema.parse(route[0]);
+    if (route[1] === "admission" && route.length === 2 && (method === "PUT" || method === "POST"))
+      return manageAdmission(db, id, userId, method, body);
+    if (route[1] === "invitations" && route.length === 3 && method === "POST")
+      return respondToInvitation(db, id, userId, idSchema.parse(route[2]), body);
     if (route[1] === "outputs")
       return outputRequest(db, userId, await current(db, userId, id), method, route.slice(2), body);
     if (route[1] === "subscription" && route.length === 2 && (method === "GET" || method === "PUT")) {
@@ -319,6 +326,8 @@ export async function withdrawFromProjects(db: PoolClient, userId: string, expec
   await db.query("UPDATE users SET collaboration_address=NULL,collaboration_work='' WHERE id=$1", [userId]);
   await db.query("DELETE FROM project_participants WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_join_requests WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
+  await db.query("DELETE FROM project_invitations WHERE user_id=$1", [userId]);
+  await db.query("DELETE FROM project_auto_exclusions WHERE user_id=$1", [userId]);
   await db.query("DELETE FROM project_subscriptions WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_news WHERE project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("UPDATE users SET portfolio_share_id=NULL WHERE id=$1", [userId]);

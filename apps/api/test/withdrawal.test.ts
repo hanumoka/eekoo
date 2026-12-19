@@ -18,18 +18,7 @@ import { workOnce } from '../src/worker.js';
 import { secret } from '../src/common.js';
 import type { Config } from '../src/config.js';
 
-interface Result {status:number;data:Record<string,unknown>;}
-class Client {
-  cookie='';csrf='';
-  constructor(readonly base:string){}
-  async call(path:string,method='GET',body?:unknown):Promise<Result>{
-    const response=await fetch(this.base+path,{method,headers:{...(this.cookie?{cookie:this.cookie}:{}),...(this.csrf?{'x-csrf-token':this.csrf}:{}),...(body!==undefined?{'content-type':Buffer.isBuffer(body)?'application/zip':'application/json'}:{})},body:body===undefined?undefined:Buffer.isBuffer(body)?new Uint8Array(body):JSON.stringify(body),redirect:'manual'});
-    for(const cookie of response.headers.getSetCookie())if(cookie.startsWith('zm_session='))this.cookie=cookie.split(';')[0]!;
-    const data:unknown=await response.json().catch(()=>({}));return {status:response.status,data:data as Record<string,unknown>};
-  }
-  async ok<T=Record<string,unknown>>(path:string,method='GET',body?:unknown):Promise<T>{const result=await this.call(path,method,body);assert.equal(result.status,200,`${method} ${path}: ${JSON.stringify(result.data)}`);return result.data as T;}
-  async login(subject:'owner'|'alice'|'bob'):Promise<UserView>{await this.ok('/test/login','POST',{subject,provider:'google',ageConfirmed:true});const user=await this.ok<UserView>('/me');this.csrf=user.csrf;return user;}
-}
+import { Client, type Result } from './trial-client.js';
 interface Status {platformStatus:string;games:{deleted:number;fileCleanup:string};external:unknown[]}
 
 test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272, 모의 로그인, 별도 DB)',{timeout:180000},async t=>{

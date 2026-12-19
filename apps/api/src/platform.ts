@@ -37,6 +37,7 @@ import { operatorGames, operatorMembers } from "./operator.js";
 import {
   createStudio, myStudios, renameStudio, studioEffects, withdrawalStudios, withdrawFromStudios,
 } from "./studios.js";
+import { studioActions } from "./studio-people.js";
 import { personalProjectCount, projectRequest, publicProjectPage, searchProjects, withdrawFromProjects } from "./projects.js";
 import { myPortfolio, portfolioView } from "./project-outputs.js";
 import { collaboration } from "./project-proposals.js";
@@ -999,6 +1000,8 @@ export class Platform {
       return projectRequest(db, a.id, method, segments.slice(2), body, req.query.before, req.query.q);
     if (method === "GET" && path === "/me/studios") return myStudios(db, a.id);
     if (method === "POST" && path === "/me/studios") return createStudio(db, a.id, body);
+    if (segments[0] === "me" && segments[1] === "studios" && (method === "GET" || method === "POST"))
+      return studioActions(db, a.id, method, segments.slice(2), body);
     if (method === "PUT" && segments[0] === "me" && segments[1] === "studios" && segments.length === 3)
       return renameStudio(db, a.id, at(2), body);
     if (method === "PUT" && path === "/me/creator-name") {

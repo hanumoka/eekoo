@@ -8,6 +8,7 @@ import {
 import { Link, navigate, paths } from "@zm/ui/router";
 import type { RunAction } from "@zm/ui/types";
 import { ApplicationLink } from "./ApplicationConversation";
+import { InvitationInbox } from "./ProjectAdmission";
 import "./ProjectTasks.css";
 
 type Controls = { busy: boolean; run: RunAction };
@@ -31,7 +32,7 @@ function TaskLink({ task, context }: { task: ProjectTask; context: string }) {
   </Link>;
 }
 
-export function Activity({ data, reload }: { data: MyActivity; reload: () => void }) {
+export function Activity({ data, reload, ...controls }: Controls & { data: MyActivity; reload: () => void }) {
   const [filter, setFilter] = useState<"active" | "done">("active");
   const projects = new Map(data.projects.map(p => [p.id, p]));
   const finished = data.tasks.filter(t => t.state === "done").length;
@@ -40,6 +41,7 @@ export function Activity({ data, reload }: { data: MyActivity; reload: () => voi
     <div className="pr-title"><h1>내 활동</h1>
       <button onClick={reload}><IconRefresh size={17} aria-hidden="true" />새로고침</button>
     </div>
+    {!!data.invitations?.length && <InvitationInbox invitations={data.invitations} {...controls} />}
     <div className="pt-columns">
       <div>
         <section aria-label="내가 맡은 작업">

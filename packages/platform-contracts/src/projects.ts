@@ -8,6 +8,21 @@ export type ProjectSection = (typeof projectSections)[number];
 const joinMode = z.enum(["free", "approval", "invite"]);
 export type JoinMode = z.infer<typeof joinMode>;
 export type MemberMode = JoinMode | "automatic";
+export const admissionSettings = z.object({
+  revision: z.number().int().nonnegative(), memberMode: z.union([joinMode, z.literal("automatic")]),
+  externalMode: joinMode.nullable(),
+}).strict();
+export interface ProjectInvitation {
+  id: string; projectId: string; projectName: string; studioName: string; member: boolean;
+}
+export interface AdmissionPerson {
+  id: string; name: string | null; self: boolean; member: boolean;
+  action: "invite" | "cancel" | "remove" | "restore";
+  applicationId: string | null; proposalId: string | null;
+}
+export interface ProjectAdmission {
+  revision: number; people: AdmissionPerson[];
+}
 const projectName = z.string().trim().min(1, "프로젝트 이름을 입력해 주세요.")
   .refine(value => [...value].length <= 60, "프로젝트 이름은 60자까지 입력할 수 있습니다.")
   .refine(value => !/[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u.test(value), "줄바꿈이나 제어 문자를 뺀 이름을 입력해 주세요.");
@@ -161,6 +176,7 @@ export interface ProjectTask {
 }
 export interface ProjectWork { members: TaskMember[]; tasks: ProjectTask[] }
 export interface MyActivity {
+  invitations?: ProjectInvitation[];
   userId: string; projects: ProjectSummary[]; tasks: ProjectTask[]; sentApplications: SentApplication[];
   receivedProposals: ReceivedProposal[];
 }
@@ -226,6 +242,7 @@ export interface MyProjects {
 }
 export type ProjectPage = z.infer<typeof projectPageSchema>;
 export interface ProjectDetail extends ProjectSummary {
+  admission?: ProjectAdmission;
   userId: string;
   outputs?: ProjectOutput[];
   work?: ProjectWork;
