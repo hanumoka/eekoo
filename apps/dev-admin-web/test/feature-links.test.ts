@@ -30,8 +30,8 @@ const inputs = {
   ].join("\n"),
 };
 const domains: Domain[] = [2, 9].map(id => ({ id, name:String(id), group:0, description:"", concepts:[] }));
-function run(changes: Partial<typeof inputs> = {}, guide = product, isFile = (_file:string) => true) {
-  const docs = Object.entries({ ...inputs, ...changes }).map(([id, body]) => source(id, body));
+function run(changes: Partial<typeof inputs> = {}, guide = product, isFile = (_file:string) => true, extra: Source[] = []) {
+  const docs = [...Object.entries({ ...inputs, ...changes }).map(([id, body]) => source(id, body)), ...extra];
   return checkFeatures(docs, buildOntology(docs, domains).links, guide, isFile);
 }
 
@@ -39,7 +39,35 @@ test("코드와 시험이 있어도 업무 관계의 후보 상태를 유지한�
   const [item] = run();
   assert.equal(item?.key, "studio-search");
   assert.match(item!.related[0]!, /후보/);
+  assert.deepEqual(item!.rules, []);
   assert.deepEqual(item!.tests, ["apps/api/test/launch.test.ts"]);
+});
+
+test("확정한 각 관계의 정책 절과 현재 결정을 찾고 같은 근거는 한 번만 표시한다", () => {
+  const confirmed = inputs.architecture.replace("후보", "확정");
+  const rules = "[조건](policies.md#검색-조건) · [결정](DEC-0001.md) · ";
+  const first = confirmed.replace("[인수 조건", rules + "[인수 조건");
+  const second = "\n" + first.split("\n").at(-1)!.replace("팀 검색", "목록 조회");
+  const docs = [source("policies", "## 검색 조건\n공개 글만 찾는다."),
+    { ...source("DEC-0001", "공개한 팀만"), status: "accepted" }];
+  const check = (architecture: string) => run({
+    architecture, requirements:inputs.requirements.replaceAll("\n", "\r\n"),
+  }, product, undefined, docs);
+  const [item] = check(first + second);
+  assert.deepEqual(item?.rules, ["policies.md#검색-조건", "DEC-0001"]);
+  assert.equal(item?.related.length, 2);
+  assert.throws(() => check(first + second.replace(rules, "")), /studio-search.*정책 절.*목록 조회/);
+  assert.throws(() => check(confirmed.replace("[인수 조건", "[잘못된 절](policies.md#누락) · [인수 조건")), /정책 절/);
+});
+
+test("검토 중이거나 대체된 결정만으로는 관계를 확정할 수 없다", () => {
+  const architecture = inputs.architecture.replace("후보", "확정")
+    .replace("[인수 조건", "[결정](DEC-0001.md) · [인수 조건");
+  const decision = source("DEC-0001", "공개 글만");
+  for (const status of ["proposed", "superseded"]) {
+    assert.throws(() => run({ architecture }, product, undefined, [{ ...decision, status }]), /유효한 결정 누락/);
+  }
+  assert.deepEqual(run({ architecture }, product, undefined, [{ ...decision, status:"accepted" }])[0]?.rules, ["DEC-0001"]);
 });
 
 test("API 명세, 계약 절, 업무 관계가 빠지면 해당 기능을 알려 준다", () => {

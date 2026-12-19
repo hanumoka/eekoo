@@ -68,8 +68,14 @@ test("첫 출시 · 스튜디오와 프로젝트의 참여 권한", {timeout: 18
   const change = async (memberMode: MemberMode, externalMode: JoinMode|null) =>
     owner.ok(manage,"PUT",{revision:(await detail()).admission!.revision,memberMode,externalMode});
   const inbox = async (user:Client) => (await user.ok<MyActivity>("/me/projects/activity")).invitations!;
+  await t.test("스튜디오 관리자만 모집 글을 새로 작성하고 공개할 수 있다", async () => {
+    const page = {content:"바람을 그려요",published:true,revision:0};
+    assert.equal((await detail()).participant,false);
+    assert.equal((await inside.call(path+"/recruit","PUT",{...page,published:false})).status,403);
+    assert.equal((await inside.call(path+"/recruit","PUT",page)).status,403);
+    await owner.ok(path+"/recruit","PUT",page);
+  });
   await t.test("초대한 사람만 수락하고 대화·신청·스튜디오 가입과 구분한다", async () => {
-    await owner.ok(path+"/recruit","PUT",{content:"바람을 그려요",published:true,revision:0});
     await outside.ok(path+"/applications","POST",{message:"하늘을 그릴게요",revision:1});
     const item = await action(false,"invite");
     assert.equal((await inside.call(manage,"POST",item)).status,404);
@@ -92,8 +98,12 @@ test("첫 출시 · 스튜디오와 프로젝트의 참여 권한", {timeout: 18
     assert.equal((await inbox(outside)).length,0);
     const joined = await outside.ok<ProjectDetail>(path);
     assert.ok(joined.participant && !joined.member && !joined.canManage && !joined.admission);
+    assert.equal((await outside.call(path+"/recruit","PUT",{content:"외부 참여자",published:true,revision:1})).status,403);
     assert.deepEqual((await outside.ok<MyStudios>("/me/studios")).studios,[]);
     assert.equal((await outside.call(other)).status,404);
+    await change("free",null);
+    assert.equal((await outside.ok<ProjectDetail>(path)).participant,true);
+    await change("free","invite");
   });
   await t.test("변경한 쪽만 대기를 끝내고 이전 요청은 복원하지 않는다", async () => {
     await owner.ok(manage,"POST",await action(false,"remove"));
@@ -180,6 +190,15 @@ test("첫 출시 · 스튜디오와 프로젝트의 참여 권한", {timeout: 18
     assert.equal((await owner.call(people,"POST",{action:"invite",...await contact()})).status,403);
     assert.equal((await inside.ok<ProjectDetail>(path)).canManage,true);
     assert.equal((await owner.call(manage,"PUT",{revision:0,memberMode:"free",externalMode:null})).status,404);
+  });
+  await t.test("관리자가 바뀌면 프로젝트에 남아 있는 이전 관리자의 저장도 거절한다",async()=>{
+    const url = path + "/recruit";
+    const draft = {content:"배경을 그릴 동료를 찾아요", published:false, revision:1};
+    assert.equal((await owner.call(url,"PUT",draft)).status,403);
+    await inside.ok(url,"PUT",draft);
+    const publish = {...draft, published:true, revision:2};
+    assert.equal((await owner.call(url,"PUT",publish)).status,403);
+    await inside.ok(url,"PUT",publish);
   });
   await t.test("도구 운영을 전환해 새 작업을 맡고 해산한 뒤에도 공개한 결과와 선택한 기여만 남는다",async()=>{
     const guest=client();
@@ -300,5 +319,16 @@ test("첫 출시 · 스튜디오와 프로젝트의 참여 권한", {timeout: 18
       [{ ...project, id:first.id, intro:true, recruit:false }]);
     await owner.ok(first.path + "/intro", "PUT", { ...page, revision:1, published:false });
     assert.deepEqual(await listing(), [{ name, projects:[recruiting] }]);
+    const publicPath = "/projects/" + second.id;
+    const recruit = () => visitor.ok<{linked:boolean}>(publicPath + "/recruit");
+    assert.equal((await recruit()).linked,false);
+    await outside.ok(second.path + "/intro", "PUT", page);
+    assert.equal((await recruit()).linked,true);
+    await outside.ok(second.path + "/recruit", "PUT", { ...page, revision:1, published:false });
+    assert.equal((await visitor.call(publicPath + "/recruit")).status,404);
+    assert.equal((await visitor.ok<{linked:boolean}>(publicPath + "/intro")).linked,false);
+    assert.deepEqual(await listing(), [{ name, projects:[{ ...recruiting, intro:true, recruit:false }] }]);
+    await outside.ok(second.path + "/intro", "PUT", { ...page, revision:1, published:false });
+    assert.deepEqual(await listing(), []);
   });
 });

@@ -28,7 +28,7 @@ export type LintIssue = {
   message: string;
   href: string;
 };
-export type Evidence = { title: string; href: string; docId: string };
+export type Evidence = { title: string; href: string; docId: string; reference?: string };
 export type Concept = { id: string; title: string; domain: Domain; api: Evidence[] };
 export type BusinessLink = {
   from: string;
@@ -139,7 +139,7 @@ function business(docs: Source[], domains: Domain[], report: (issue: LintIssue) 
       const ref = resolveLink(design, m[2]!, docs);
       if (!ref || ref.index === -1 || ref.target.status === "superseded")
         warn("관계의 근거를 찾지 못했습니다. " + m[1]);
-      else evidence.push({ title: m[1]!, href: ref.href, docId: ref.target.id });
+      else evidence.push({ title: m[1]!, href: ref.href, docId: ref.target.id, reference: m[2]! });
     }
     if (!evidence.length) {
       warn("유효한 근거가 없습니다. " + first + " → " + last);

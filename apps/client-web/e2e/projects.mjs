@@ -49,6 +49,12 @@ try {
   assert.equal((await guest.request.get('/v1' + recruit.replace('/recruit', '/intro'))).status(), 404);
   const applicant = await login('bob', recruit);
   await applicant.setViewportSize({ width: 390, height: 844 });
+  await applicant.locator('#pr-message').fill('아직 보내지 않은 지원');
+  await applicant.goto('/my/activity');
+  const activity = await applicant.request.get('/v1/me/projects/activity');
+  assert.equal(activity.status(), 200);
+  assert.deepEqual((await activity.json()).sentApplications, []);
+  await applicant.goto(recruit);
   await applicant.locator('#pr-message').fill('첫 방의 배경을 그리겠습니다.');
   await button(applicant, '지원 보내기').click();
   await applicant.getByText('지원을 보냈습니다.', { exact: true }).waitFor();

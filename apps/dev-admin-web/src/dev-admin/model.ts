@@ -71,6 +71,12 @@ export function domains(body: string): Domain[] {
 function apiGroup(path: string) {
   if (path.startsWith("/operator/")) return "운영";
   if (path.startsWith("/developer/") || path.startsWith("/versions/")) return "제작·배포";
+  const resource = path.split("?")[0]!.replace(/^\/me\//, "/");
+  if (/^\/studios(\/|$)/.test(resource)) return "스튜디오";
+  if (/^\/(recruitment-roles|collaboration)$/.test(resource) ||
+      /^\/projects\/[^/]+\/(applications|candidates|proposals)(\/|$)/.test(resource) ||
+      path.startsWith("/projects?section=recruit")) return "팀원 모집";
+  if (/^\/projects(\/|$)/.test(resource)) return "프로젝트";
   if (/^\/(games|store|me\/apps)/.test(path)) return "게임 탐색";
   if (/^\/(app-|apps|preview-|me\/app-)/.test(path)) return "실행·동의";
   if (/^\/(health|test)/.test(path)) return "시스템";
@@ -81,10 +87,12 @@ function apiGroup(path: string) {
 export function endpoints(body: string): Endpoint[] {
   const byRoute = new Map<string, Endpoint>();
   for (const [i, line] of body.split("\n").entries()) {
-    const row = line.match(/^\|\s*((?:GET|POST|PUT|PATCH|DELETE)(?:\s+또는\s+(?:GET|POST|PUT|PATCH|DELETE))?)\s+(\/.*?)(?<!\\)\s*\|\s*(.*?)\s*\|\s*$/);
+    const row = line.match(/^\|\s*([A-Z][^|/]*?)\s+(\/.*?)(?<!\\)\s*\|\s*(.*?)\s*\|\s*$/);
     if (!row) continue;
+    const methods = row[1]!.split(/\s*,\s*|\s+또는\s+/);
+    if (!methods.every(method => /^(GET|POST|PUT|PATCH|DELETE)$/.test(method))) continue;
     const path = row[2]!.trim().replaceAll("\\|", "|");
-    for (const method of row[1]!.split(/\s+또는\s+/)) {
+    for (const method of methods) {
       const key = method + " " + path;
       const item = byRoute.get(key) ?? { method, path, details: [], group: apiGroup(path), lines: [] };
       item.details.push(row[3]!.replaceAll("\\|", "|"));

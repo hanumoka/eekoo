@@ -55,6 +55,28 @@ test("API 표에서 같은 경로의 설명과 행을 보존하고 복수 메서
   assert.deepEqual(items[3]?.details, ["type: 'A'|'B'"]);
 });
 
+test("쉼표로 나열한 API는 메서드마다 원문 행과 설명을 연결한다", () => {
+  const items = endpoints([
+    "| GET, POST /me/studios/:id/people | 구성원 관리 |",
+    "| PUT,POST /me/projects/:id/admission | 참여 설정 |",
+    "| POST /me/projects/:id/admission | 초대 |",
+  ].join("\r\n"));
+  assert.deepEqual(items.map(item => item.method), ["GET", "POST", "PUT", "POST"]);
+  assert.deepEqual(items.map(item => item.group), ["스튜디오", "스튜디오", "프로젝트", "프로젝트"]);
+  assert.deepEqual(items[1]?.lines, [1]);
+  assert.deepEqual(items[3]?.lines, [2, 3]);
+  assert.deepEqual(items[3]?.details, ["참여 설정", "초대"]);
+});
+
+test("공개 검색과 회원의 지원 요청을 구분하고 역할 관리 API는 운영에 둔다", () => {
+  const items = endpoints([
+    "/studios?q=", "/projects?section=intro&q=", "/projects?section=recruit&roleId=",
+    "/me/projects/:id/applications/:applicationId", "/recruitment-roles", "/operator/recruitment-roles", "/me/profile",
+  ].map(path => "| GET " + path + " | 조회 |").join("\n"));
+  assert.deepEqual(items.map(item => item.group),
+    ["스튜디오", "프로젝트", "팀원 모집", "팀원 모집", "팀원 모집", "운영", "회원·인증"]);
+});
+
 test("문서 저장 후 변경은 다음 조회에 반영하고 관련 없는 파일은 반환하지 않는다", async t => {
   const root = await mkdtemp(join(tmpdir(), "zm-local-doc-"));
   t.after(() => rm(root, { recursive: true, force: true }));
