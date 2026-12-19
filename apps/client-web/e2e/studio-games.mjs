@@ -1,5 +1,6 @@
 // Run only through scripts/platform-web-check.mjs. Every browser has its own session.
 import assert from 'node:assert/strict';
+import { checkRights } from './rights.mjs';
 import { chromium } from 'playwright';
 
 const origin = process.env.ZM_WEB_URL;
@@ -133,16 +134,18 @@ try {
   const member=await portfolio.getByRole('link',{name:'회원에게 보이는 프로필'}).getAttribute('href');
   await check.goto(origin+member);
   await check.getByText('정원 배경 그리기').waitFor();
-  assert.ok(!(await check.locator('.pf-project').innerText()).includes('은하'));
+  assert.ok(!(await check.locator('.pf-project').filter({hasText:name}).innerText()).includes('은하'));
   await button(choice,'공개 동의 철회').click();
   await button(choice,'공개 동의 철회').waitFor({state:'detached'});
   await check.reload();
-  await check.getByText('현재 표시할 기여가 없습니다.').waitFor();
+  await check.locator('.pf-view').waitFor();
+  assert.equal(await check.locator('.pf-project').filter({hasText:name}).count(),0);
   await check.goto(origin+link);
   await check.getByRole('heading',{name}).waitFor();
   assert.equal(await check.locator('#game-credits').count(),0);
   await check.close();
   await portfolio.close();
+  await checkRights({origin,browser,login,button,capture,person,link,card});
   await card(person).getByRole('link',{name:'새 버전 올리기'}).click();
   await upload(2);
   const second=card(person).locator('.version-list > li').filter({hasText:'정원 2'});
@@ -198,6 +201,6 @@ try {
   assert.deepEqual(errors,[]);
   process.stdout.write('PASS 팀 게임 등록, 버전 공개와 시험 권한 종료, 업데이트, 재공개, 관리자 삭제\n');
 } catch(e) {
-  process.stdout.write('팀 게임 시험 실패 위치 '+e.stack?.match(/studio-games\.mjs:\d+:\d+/)?.[0]+'\n');
+  process.stdout.write('팀 게임 시험 실패 위치 '+e.stack?.match(/(?:studio-games|rights)\.mjs:\d+:\d+/)?.[0]+'\n');
   throw e;
 } finally { await browser.close(); }

@@ -8,6 +8,7 @@ import { Database } from "../src/db.js";
 import { workOnce } from "../src/worker.js";
 import type { Config } from "../src/config.js";
 import type { Client } from "./trial-client.js";
+import { rightsHarness } from "./rights.js";
 import { checkCredits } from "./game-credits.js";
 
 export async function checkStudioGames(databaseUrl:string,files:string,admin:Client,publisher:Client,external:Client,guest:Client) {
@@ -134,6 +135,9 @@ export async function checkStudioGames(databaseUrl:string,files:string,admin:Cli
     assert.equal((await guest.call("/games/"+game.id)).status,404);
     await operator("allowed");
     await credits.resumed();
+    const disputes=rightsHarness(db,admin,guest);
+    await disputes.personal(original.id,first,publisher);
+    await disputes.team(game.id,v2,publisher,external,appoint);
     assert.equal((await view()).version,"2");
     const remove=async(who:Client)=>who.call(app,"DELETE",{confirmed:true,revision:await revision(game.id)});
     assert.equal((await remove(publisher)).status,403);
@@ -166,6 +170,8 @@ export async function checkStudioGames(databaseUrl:string,files:string,admin:Cli
     const posted={revision:1,gameId:last.id,message:"새 배경이 좋습니다",requestId:randomUUID()};
     await external.ok(path+"/feedback","POST",posted);
     const current=await admin.ok<{studios:StudioView[]}>("/me/studios");
+    const pending=await disputes.open(last.id,final);
+    await pending.act("ask",pending.ask);
     const leaving=current.studios.find(s=>s.id===team.id)!;
     await admin.ok(people,"POST",{action:"end",name:leaving.name,revision:leaving.revision});
     assert.equal((await admin.call("/app-sessions/"+testing.id)).status,403);
@@ -173,6 +179,10 @@ export async function checkStudioGames(databaseUrl:string,files:string,admin:Cli
     assert.equal((await admin.call(path+"/feedback")).status,404);
     assert.equal((await external.call(path+"/feedback","POST",{...posted,requestId:randomUUID()})).status,409);
     assert.equal((await publicPage()).studioEnded,true);
+    await pending.act("insufficient",pending.ready);
+    const after=await disputes.open(last.id,final);
+    await after.act("ask",after.ask,409);
+    await after.act("insufficient",after.ready);
     assert.equal((await publicPage()).version,"1");
     const consent=await external.ok<{fingerprint:string}>("/apps/"+last.id+"/consent");
     await external.ok("/me/app-consents/"+last.id,"PUT",{fingerprint:consent.fingerprint});

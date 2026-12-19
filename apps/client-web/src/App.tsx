@@ -14,6 +14,7 @@ import { useWorkspace } from "./use-workspace";
 import { WorkspaceSettings } from "./WorkspaceSettings";
 import { CommunityLayout } from "./CommunityLayout";
 import { GameList } from "./GameList";
+import { RightsForm } from "./Rights";
 import { GamePage } from "./GamePage";
 import { GamePlay } from "./GamePlay";
 import { MyGames } from "./MyGames";
@@ -253,6 +254,7 @@ export function App(): React.JSX.Element {
     const page = ((): React.JSX.Element => {
       switch (route.name) {
         case "list": return <GameList revision={revision} />;
+        case "rights": return <RightsForm />;
         case "game": return <GamePage key={route.id} id={route.id} user={user} revision={revision} onCopied={setMessage} />;
         case "collaborators": case "proposal":
         case "news": case "activity": case "task": case "projects": case "new-project": case "project": case "application": case "publication":

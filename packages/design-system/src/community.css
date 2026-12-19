@@ -388,3 +388,36 @@ img.game-hero {
 .version-notes {
   margin: 0.3rem 0;
 }
+
+.rights-footer { padding: 24px 0; margin-top: 36px; border-top: 1px solid var(--z-edge); }
+.rights-footer a, .rights a, .rights summary, .rights-case header strong { color: var(--z-accent); }
+.rights { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.65; color: var(--z-text); }
+.rights h1 { letter-spacing: -.03em; font-size: clamp(25px, 3vw, 34px); margin: 12px 0; line-height: 1.35; }
+.rights h2 { font-size: 21px; margin: 12px 0; }
+.rights h3 { margin: 0; font-size: 17px; }
+.rights p { margin: 8px 0; }
+.rights-intake { max-width: 680px; margin: 0 auto; }
+.rights summary { padding: 10px 0; cursor: pointer; }
+.rights :is(small,time) { color: var(--z-dim); font-size: 14px; font-weight: 450; }
+.rights :is(input:not([type=checkbox]),textarea,select) {
+  border: 1px solid var(--z-dim); border-radius: var(--z-radius); padding: 9px 12px; display: block;
+  background: var(--z-base); color: var(--z-text); font: inherit; font-weight: 450; min-height: 44px; width: 100%; min-width: 0;
+}
+.rights textarea { resize: vertical; }
+.rights textarea::placeholder { color: var(--z-dim); }
+.rights button { min-height: 44px; justify-self: start; white-space: normal; }
+.rights .primary { background: var(--z-accent); color: var(--z-base); border: 1px solid transparent; }
+.rights :focus-visible { outline: 2px solid var(--z-accent); outline-offset: 3px; }
+.rights-case header, .rights-form { padding: clamp(16px,3vw,24px); border-radius: var(--z-radius); background: var(--z-panel); margin: 18px 0; }
+.rights-form, .rights-form > div, .rights fieldset, .rights label {
+  display: grid; gap: 16px; grid-template-columns: minmax(0,1fr); min-width: 0;
+}
+.rights-maker { border-bottom: 1px solid var(--z-edge); padding: 12px 0; margin-bottom: 12px; }
+.rights-maker .rights-form { background: var(--z-header); }
+.rights fieldset { border: 0; border-block: 1px solid var(--z-edge); margin: 0; padding: 12px 0 20px; gap: 10px; }
+.rights label, .rights legend { font-size: 16px; font-weight: 650; gap: 6px; }
+.rights label.rights-check { grid-template-columns: auto 1fr; align-items: baseline; font-weight: 450; gap: 10px; }
+.rights .rights-check input { width: 17px; height: 17px; accent-color: var(--z-accent); }
+.rights ol { list-style: none; margin: 18px 0; padding: 0; }
+.rights li { padding: 10px 0; border-top: 1px solid var(--z-edge); }
+.rights [role=alert] { color: var(--z-bad); }

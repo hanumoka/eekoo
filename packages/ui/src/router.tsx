@@ -27,6 +27,7 @@ export type Route =
   | { name: "login"; next: string }
   | { name: "account" }
   | { name: "profile" }
+  | { name: "rights" }
   | { name: "my-portfolio" }
   | { name: "member" | "portfolio"; id: string }
   | { name: "operator" }
@@ -51,6 +52,7 @@ export function parseRoute(pathname: string, search = ""): Route {
   if (parts[0] === "desktop" && parts.length === 1) return { name: "desktop" };
   if (parts[0] === "login" && parts.length === 1)
     return { name: "login", next: safeNext(new URLSearchParams(search).get("next")) };
+  if (parts[0] === "rights" && parts.length===1) return {name:"rights"};
   if (parts[0] === "account" && parts.length === 1) return { name: "account" };
   if (parts[0] === "my" && id === "activity" && parts.length === 2) return { name: "activity" };
   if (parts[0] === "my" && id === "portfolio" && parts.length === 2) return { name: "my-portfolio" };
@@ -117,18 +119,20 @@ export const paths = {
   login: (next: string): string => `/login?${new URLSearchParams({ next: safeNext(next) })}`,
   account: (): string => "/account",
   profile: (): string => "/profile",
+  rights: (game?:string):string => game ? "/rights?game="+encodeURIComponent(game) : "/rights",
   myPortfolio: (): string => "/my/portfolio",
   member: (id: string): string => "/members/" + encodeURIComponent(id),
   portfolio: (id: string): string => "/portfolio/" + encodeURIComponent(id),
   output: (project: string, output: string): string =>
     "/projects/" + encodeURIComponent(project) + "/intro?output=" + encodeURIComponent(output),
   admin: (): string => "/admin/",
+  adminRights: ():string => "/admin/?section=rights",
   adminRoles: (): string => "/admin/?section=roles",
   operator: (): string => "/operator",
 };
 export function navigate(path: string, replace = false): void {
-  if (path === paths.admin() || path === paths.operator() || path === paths.adminRoles()) {
-    const target = path === paths.adminRoles() ? path : paths.admin();
+  if (path === paths.admin() || path === paths.operator() || path === paths.adminRights() || path === paths.adminRoles()) {
+    const target = path === paths.adminRoles() || path === paths.adminRights() ? path : paths.admin();
     if (replace) location.replace(target);
     else location.assign(target);
     return;

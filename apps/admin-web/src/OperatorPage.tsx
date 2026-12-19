@@ -13,6 +13,7 @@ import { api, errorMessage } from "@zm/api-client";
 import { Empty, Field } from "@zm/ui/components";
 import { paths } from "@zm/ui/router";
 import type { RunAction } from "@zm/ui/types";
+import { RightsReviews } from "./RightsReviews";
 import { RecruitmentRoles } from "./RecruitmentRoles";
 import "@zm/design-system/community.css";
 interface Props {
@@ -30,13 +31,15 @@ interface Props {
  */
 export function OperatorPage({ user, ready, revision, busy, run }: Props): React.JSX.Element {
   if (!ready) return <p role="status">불러오고 있습니다…</p>;
+  const rights = new URLSearchParams(location.search).get("section")==="rights";
   const roles = new URLSearchParams(location.search).get("section") === "roles";
   if (!user)
-    return <Empty><a href={paths.login(roles ? paths.adminRoles() : paths.admin())} className="button primary">로그인</a></Empty>;
+    return <Empty><a href={paths.login(rights ? paths.adminRights() : roles ? paths.adminRoles() : paths.admin())} className="button primary">로그인</a></Empty>;
   if (!user.operator)
     return <section className="game-unavailable"><h1>운영자만 볼 수 있는 화면입니다.</h1><a href={paths.list()}>게임 목록으로</a></section>;
   if (user.status !== "active" || user.requiresReauth)
     return <p className="error-text">지금 계정 상태로는 운영 기능을 쓸 수 없습니다. 내 계정에서 확인해 주세요.</p>;
+  if (rights) return <RightsReviews revision={revision} busy={busy} run={run}/>;
   if (roles) return <RecruitmentRoles revision={revision} busy={busy} run={run} />;
   return (
     <>
@@ -44,6 +47,7 @@ export function OperatorPage({ user, ready, revision, busy, run }: Props): React
         <h1>운영</h1>
         <p>회원의 활동명과 계정 상태를 조회하고 게임과 회원의 이용 상태를 관리합니다.</p>
         <a className="button" href={paths.adminRoles()}>공통 역할 관리</a>
+        <a className="button" href={paths.adminRights()}>배포 권한 이의 검토</a>
       </div>
       <MemberSuspensions self={user.id} revision={revision} busy={busy} run={run} />
       <GameStops revision={revision} busy={busy} run={run} />

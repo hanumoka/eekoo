@@ -6,6 +6,7 @@ import { Empty, Field, Status } from "@zm/ui/components";
 import { Link, currentPath, paths } from "@zm/ui/router";
 import type { AppVersion, ManagedApp, RunAction } from "@zm/ui/types";
 import { VersionPreview } from "./VersionPreview";
+import { MakerRights } from "./Rights";
 import { CreditList } from "./GameCredits";
 import { StudioRelease, VersionNotes } from "./StudioRelease";
 import { GamePageImages } from "./GamePageImages";
@@ -154,6 +155,7 @@ function MyGame({
           {canManage && <p>중지된 동안에도 게임 정보를 고치고 새 버전을 올릴 수 있지만, 중지가 풀리기 전에는 공개되지 않습니다.</p>}
         </div>
       )}
+      {canManage && !game.closed && <MakerRights app={game.id} busy={busy} run={run} revision={revision}/>}
       {unpublished && !game.closed && (
         <p className="notice">공개를 중단한 게임입니다. 목록에서 빠져 있고 공유 주소에는 「이용할 수 없는 게임입니다」만 보입니다.
           게임과 버전, 플레이한 사람의 저장 데이터는 그대로 있습니다.</p>

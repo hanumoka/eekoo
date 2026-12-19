@@ -20,7 +20,7 @@ export function CommunityLayout({
   notifications: ReactNode;
   children: ReactNode;
 }): React.JSX.Element {
-  const browsing = route.name === "list" || route.name === "game" || route.name === "publication";
+  const browsing = route.name === "rights" || route.name === "list" || route.name === "game" || route.name === "publication";
   const projects = route.name === "projects" || route.name === "new-project" || route.name === "project"
     || route.name === "application" || route.name === "collaborators" || route.name === "proposal";
   const activity = route.name === "activity" || route.name === "task";
@@ -59,6 +59,9 @@ export function CommunityLayout({
       <main id="community-main" className="community-main" tabIndex={-1}>
         {notifications}
         {children}
+        {(route.name==="list" || route.name==="game") && <footer className="rights-footer">
+          <Link to={paths.rights(route.name==="game"?route.id:undefined)}>게임 배포 권한 이의 제기</Link>
+        </footer>}
       </main>
     </div>
   );

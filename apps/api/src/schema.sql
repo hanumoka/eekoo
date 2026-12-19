@@ -690,3 +690,32 @@ CREATE TABLE IF NOT EXISTS game_credits (
   CHECK (user_id IS NOT NULL OR (display_name IS NULL AND work=retained_work))
 );
 CREATE INDEX IF NOT EXISTS game_credits_by_member ON game_credits(user_id);
+
+-- Distribution objections. Intake is independent of membership and of the target's visibility.
+CREATE TABLE IF NOT EXISTS rights_cases (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email text NOT NULL, target text NOT NULL, work text NOT NULL, reason text NOT NULL,
+  token_hash text NOT NULL UNIQUE, created_at timestamptz NOT NULL DEFAULT now(), verified_at timestamptz,
+  app_id uuid REFERENCES apps(id), version_id uuid REFERENCES versions(id),
+  revision integer NOT NULL DEFAULT 0,
+  evidence_at timestamptz, attached_at timestamptz, asked_at timestamptz, answered_at timestamptz,
+  outcome text CHECK(outcome IN ('missing','insufficient')), closed_at timestamptz,
+  stopped boolean NOT NULL DEFAULT false,
+  CHECK ((closed_at IS NULL)=(outcome IS NULL))
+);
+CREATE INDEX IF NOT EXISTS rights_by_game ON rights_cases(app_id);
+CREATE TABLE IF NOT EXISTS rights_events (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  case_id uuid NOT NULL REFERENCES rights_cases(id), actor_id uuid NOT NULL REFERENCES users(id),
+  kind text NOT NULL, content text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+-- Local transport only. Same transaction as each action, so rolled-back actions never send notices.
+CREATE TABLE IF NOT EXISTS rights_mail (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), case_id uuid NOT NULL REFERENCES rights_cases(id),
+  recipient text NOT NULL, subject text NOT NULL, content text NOT NULL, link text,
+  can_reply boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS rights_replies (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), mail_id uuid NOT NULL REFERENCES rights_mail(id),
+  content text NOT NULL, arrived_at timestamptz NOT NULL DEFAULT now(), attached_at timestamptz
+);

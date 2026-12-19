@@ -1,6 +1,7 @@
 import { z } from "zod";
 export * from "./workspace.js";
 export * from "./projects.js";
+export * from "./rights.js";
 
 export const appTypeSchema = z.enum(["default", "developer"]);
 export const appCategories = ["productivity", "education", "tools", "games"] as const;

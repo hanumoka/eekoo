@@ -111,7 +111,7 @@ await app.listen(cfg.port, "127.0.0.1");
 // Node's 5-minute default would cut off a 500 MB upload on a slow link.
 (app.getHttpServer() as Server).requestTimeout = 60 * 60 * 1000;
 const assets = await serveAssets(db, cfg);
-const mailbox = await serveTrialMailbox(cfg);
+const mailbox = await serveTrialMailbox(cfg,db);
 console.info(
   `Eekoo local API ready on ${cfg.port}; assets ${cfg.assetPort}; ${fileURLToPath(new URL(".", import.meta.url))}`,
 );

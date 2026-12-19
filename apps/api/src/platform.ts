@@ -7,7 +7,6 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { GameBundleError, limitError, readGameBundle } from "@zm/cli";
 import {
-  appAvailabilities,
   appTypeSchema,
   checkCreatorName,
   profileNameSchema,
@@ -31,6 +30,8 @@ import {
 import { Database, one, audit } from "./db.js";
 import { readWorkspace, writeWorkspace } from "./workspace.js";
 import { EmailAuth, isEmailRoute } from "./email-auth.js";
+import { changeAvailability } from "./availability.js";
+import { confirmRights, submitRights, operatorRights, makerRights } from "./rights.js";
 import { mailboxUrl } from "./mail.js";
 import { cloudRequest, clearCloud } from "./cloud.js";
 import { operatorGames, operatorMembers } from "./operator.js";
@@ -102,7 +103,6 @@ import {
   sessionView,
   exchange,
   introspect,
-  endRunGrants,
   deleteGameNow,
   isPublicGame,
 } from "./apps.js";
@@ -505,6 +505,8 @@ export class Platform {
     const at = (n: number): string => idSchema.parse(segments[n]);
     if (method === "GET" && path === "/health")
       return { ok: true, mode: "local-test", testAuth: this.cfg.testAuth, mailMode: "capture", mailboxUrl: this.cfg.testAuth ? mailboxUrl(this.cfg) : undefined };
+    if (method==="POST" && path==="/rights") return submitRights(db,this.cfg.webOrigin,body);
+    if (method==="POST" && path==="/rights/confirm") return confirmRights(db,body);
     if (method === "POST" && path === "/auth/native/exchange") {
       const data = z
         .object({
@@ -1329,6 +1331,8 @@ export class Platform {
       return screenshotLimit(db);
     if (segments[0] === "operator")
       ensure(a.operator, 403, "OPERATOR_REQUIRED");
+    if (segments[0]==="operator" && segments[1]==="rights")
+      return operatorRights(db,a.id,method,segments.slice(2),body);
     if (path === "/operator/recruitment-roles") {
       if (method === "GET") return allRoles(db);
       if (method === "POST") return manageRole(db, a.id, body);
@@ -1578,6 +1582,7 @@ export class Platform {
         }
       }
       const app = await owned(db, at(2), a);
+      if (segments[3]==="rights") return makerRights(db,app.id,a.id,method,segments.slice(4),body);
       if (segments[3]==="versions" && segments[5]==="credits")
         return teamCredits(db,app,at(4),method,segments.slice(6),body);
       if (method === "PUT" && segments[3]==="versions" && segments[5]==="notes" && segments.length===6)
@@ -1890,58 +1895,7 @@ export class Platform {
       segments[3] === "availability" &&
       segments.length === 4
     ) {
-      // DEC-0253: one stop kind. The former kinds are refused rather than mapped, because a caller
-      // asking for the old "normal" stop expects running plays to continue, which no longer holds.
-      const requested = z.object({ status: z.unknown() }).passthrough().safeParse(body);
-      ensure(
-        !requested.success ||
-          !["normal_suspended", "emergency_suspended"].includes(String(requested.data.status)),
-        400,
-        "STOP_KIND_REMOVED",
-        "운영자 중지는 한 종류입니다. 중지는 stopped, 해제는 allowed로 요청하세요.",
-      );
-      // DEC-0255 1: a stop without a reason is refused and changes nothing. Unstopping keeps its
-      // reason too, so the history says why the game came back.
-      const data = z
-        .object({
-          status: z.enum(appAvailabilities),
-          reason: reasonSchema,
-          revision: revisionSchema,
-        })
-        .strict()
-        .parse(body);
-      const app = await requireApp(db, at(2));
-      ensure(
-        app.revision === data.revision && app.closure !== "closed",
-        409,
-        "REVISION_CONFLICT",
-      );
-      ensure(
-        app.availability !== data.status,
-        409,
-        data.status === "stopped" ? "ALREADY_STOPPED" : "NOT_STOPPED",
-        data.status === "stopped" ? "이미 중지된 게임입니다." : "중지된 게임이 아닙니다.",
-      );
-      await db.query(
-        "UPDATE apps SET availability=$1,revision=revision+1 WHERE id=$2",
-        [data.status, app.id],
-      );
-      if (data.status === "stopped") {
-        await db.query(
-          "INSERT INTO project_news_stops(game_id,project_id) SELECT game_id,id FROM projects WHERE game_id=$1",
-          [app.id],
-        );
-      } else {
-        await db.query("DELETE FROM project_news_stops WHERE game_id=$1", [app.id]);
-      }
-      // DEC-0253 2: no new grants (checked on every launch, preview and grant use), issued grants end
-      // now and open play screens close at their next check. Nothing is deleted (DEC-0253 4).
-      const revokedSessions =
-        data.status === "stopped" ? await endRunGrants(db, app.id) : 0;
-      await audit(db, a.id, "app.availability", app.id, { ...data, revokedSessions });
-      // DEC-0254 5, DEC-0259 5: unstopping changes nothing else. The game is public again only if the
-      // current publication conditions hold (owner still publishing, released version, not deleted).
-      return { ok: true, availability: data.status, public: await isPublicGame(db, app.id) };
+      return changeAvailability(db,at(2),a.id,body);
     }
     if (
       method === "POST" &&
