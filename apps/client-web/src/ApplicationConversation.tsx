@@ -98,7 +98,7 @@ export function ApplicationConversation({ userId, projectId, threadId, proposal,
   </div>;
 
   const applicant = thread.name || "활동명 미설정";
-  const partner = manager ? applicant : thread.studioName ?? "개인 제작자";
+  const partner = manager ? applicant : thread.studioName ?? "개인 운영자";
   const first = thread.replies[0]?.position ?? 1;
   const parsed = applicationReplySchema.safeParse({ requestId, message: draft });
   return <article className="pr pr-talk">
@@ -116,7 +116,7 @@ export function ApplicationConversation({ userId, projectId, threadId, proposal,
       <div><h2>{manager === proposal ? "보낸" : "받은"} {label}</h2><SentAt value={thread.createdAt} /></div>
       <p>{thread.message}</p>
     </section>
-    <ParticipationControl participation={thread.participation} manager={manager}
+    <ParticipationControl participation={thread.participation} manager={manager} personal={thread.studioName === null}
       source={proposal ? { proposalId: threadId } : { applicationId: threadId }}
       projectId={projectId} busy={busy || loading} run={run} />
     {first > 1 && <button className="pr-older" disabled={loading || busy}

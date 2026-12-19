@@ -113,7 +113,7 @@ function ProjectList({ projects, sentApplications, joinRequests = [], busy, run 
     {joinRequests.length > 0 && <section className="pr-sent-list">
       <h2>내 참여 신청 <span>{joinRequests.length}</span></h2>
       {joinRequests.map(r => <div className="pr-request" key={r.id}>
-        <div><strong>{r.projectName}</strong><small>{r.studioName}</small></div>
+        <div><strong>{r.projectName}</strong><small>{r.studioName ?? "개인 프로젝트"}</small></div>
         {r.applicationId ? <Link to={paths.application(r.projectId, r.applicationId)}>지원 대화 보기</Link>
           : r.proposalId ? <Link to={paths.proposal(r.projectId, r.proposalId)}>제안 대화 보기</Link>
           : r.via && <Link to={paths.publication(r.projectId, r.via)}>{r.via === "intro" ? "소개 보기" : "모집 글 보기"}</Link>}
@@ -228,34 +228,36 @@ function Project({ project: p, ...controls }: Controls & { project: ProjectDetai
         </section>}
       </div>
       <aside>
-        {p.canManage && <NewsEditor project={p} {...controls} />}
-        {p.feedbackCount !== undefined && <ReceivedFeedback projectId={p.id} userId={p.userId} count={p.feedbackCount} />}
-        {p.gameLink && <GameLink key={p.gameLink.revision} id={p.id} link={p.gameLink} {...controls} />}
-        <section><h2>내 참여 상태</h2>
-          <p>{!studio ? "개인 운영자" : !p.member ? "외부 참여자" : p.canManage ? "스튜디오 관리자" : "스튜디오 구성원"}
-            {" · "}<strong>{p.participant ? "참여 중" : "미참여"}</strong></p>
-          {studio && <dl>
-            <dt>참여 인원</dt><dd>{p.participantCount}명</dd>
-            <dt>스튜디오 구성원</dt><dd>{modes[studio.memberMode]}</dd>
-            <dt>외부 참여</dt><dd>{studio.externalMode ? modes[studio.externalMode] : "허용 안 함"}</dd>
-          </dl>}
-          <ParticipationControl projectId={p.id} participation={p.participation} {...controls} />
-          {p.member && !p.participant && studio?.memberMode === "free" &&
-            <button disabled={controls.busy} onClick={() => void controls.run(async () => {
-              await api(`${base}/${p.id}/join`, "POST", {});
-            }, "프로젝트에 참여했습니다.")}>참여하기</button>}
-        </section>
         {!!p.pendingRequests?.length && <section>
           <h2>참여 신청 <span>{p.pendingRequests.length}</span></h2>
           {p.pendingRequests.map(r => <div className="pr-review" key={r.id}>
             <strong>{r.name ?? "활동명 미설정"}{p.participation?.state === "pending" && p.participation.id === r.id && " (나)"}</strong>
-            <small>{r.member ? "스튜디오 구성원" : "외부 신청자"} · {new Date(r.createdAt).toLocaleString("ko-KR")}</small>
+            <small>{!studio ? "공동 작업 신청자" : r.member ? "스튜디오 구성원" : "외부 신청자"} · {new Date(r.createdAt).toLocaleString("ko-KR")}</small>
             <RequestNumber id={r.id} />
             {r.applicationId && <Link to={paths.application(p.id, r.applicationId)}>지원 대화 보기</Link>}
             {r.proposalId && <Link to={paths.proposal(p.id, r.proposalId)}>제안 대화 보기</Link>}
             <ReviewRequest projectId={p.id} id={r.id} {...controls} />
           </div>)}
         </section>}
+        {p.canManage && <NewsEditor project={p} {...controls} />}
+        {p.feedbackCount !== undefined && <ReceivedFeedback projectId={p.id} userId={p.userId} count={p.feedbackCount} />}
+        {p.gameLink && <GameLink key={p.gameLink.revision} id={p.id} link={p.gameLink} {...controls} />}
+        <section><h2>내 참여 상태</h2>
+          <p>{!studio ? (p.canManage ? "개인 운영자" : "공동 작업자") : !p.member ? "외부 참여자" : p.canManage ? "스튜디오 관리자" : "스튜디오 구성원"}
+            {" · "}<strong>{p.participant ? "참여 중" : "미참여"}</strong></p>
+          <dl>
+            <dt>참여 인원</dt><dd>{p.participantCount}명</dd>
+            {studio && <>
+              <dt>스튜디오 구성원</dt><dd>{modes[studio.memberMode]}</dd>
+              <dt>외부 참여</dt><dd>{studio.externalMode ? modes[studio.externalMode] : "허용 안 함"}</dd>
+            </>}
+          </dl>
+          <ParticipationControl projectId={p.id} participation={p.participation} {...controls} />
+          {p.member && !p.participant && studio?.memberMode === "free" &&
+            <button disabled={controls.busy} onClick={() => void controls.run(async () => {
+              await api(`${base}/${p.id}/join`, "POST", {});
+            }, "프로젝트에 참여했습니다.")}>참여하기</button>}
+        </section>
         {!!p.proposals?.length && <section><h2>보낸 제안 <span>{p.proposals.length}</span></h2>
           {p.proposals.map(a => <ApplicationLink proposal key={a.id} entry={a} projectId={p.id} title={a.name ?? "활동명 미설정"} />)}
         </section>}

@@ -71,7 +71,7 @@ export async function discussion(db: PoolClient, userId: string, projectId: stri
        WHERE ${key}=$1 AND ($2::integer IS NULL OR position<$2) ORDER BY position DESC LIMIT 30`,
     [threadId, cursor.optional().parse(before) ?? null]);
   return { ...entry, userId, replies: replies.rows.reverse(),
-    participation: entry.studioName ? await participation(db, projectId, memberId) : null };
+    participation: await participation(db, projectId, memberId) };
 }
 
 export async function replyToThread(db: PoolClient, userId: string, projectId: string,

@@ -218,7 +218,7 @@ export interface PendingJoinRequest {
 }
 export interface MyJoinRequest {
   proposalId?: string | null;
-  id: string; projectId: string; projectName: string; studioName: string;
+  id: string; projectId: string; projectName: string; studioName: string | null;
   state: "pending" | "declined"; applicationId: string | null; via: ProjectSection | null;
 }
 export interface MyProjects {

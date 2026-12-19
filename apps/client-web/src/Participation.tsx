@@ -29,7 +29,8 @@ export function ReviewRequest({ projectId, id, busy, run }: Controls & { id: str
   </div>;
 }
 
-export function ParticipationControl({ participation, manager, source, ...controls }: Controls & {
+export function ParticipationControl({ participation, manager, personal, source, ...controls }: Controls & {
+  personal?: boolean;
   participation: Participation; manager?: boolean; source?: { applicationId: string } | { via: ProjectSection } | { proposalId: string };
 }) {
   const { projectId, busy, run } = controls;
@@ -50,8 +51,9 @@ export function ParticipationControl({ participation, manager, source, ...contro
   </div>;
   if (manager) return null;
   return <div className="pr-join">
-    <p>{state === "declined" ? "관리자가 이전 참여 신청을 거절했습니다."
-      : "관리자가 승인하면 이 프로젝트에만 참여합니다."}</p>
+    <p>{state === "declined" ? (personal ? "개인 운영자" : "관리자") + "가 이전 참여 신청을 거절했습니다."
+      : personal ? "개인 운영자가 승인하면 이 프로젝트에서 작업을 맡고 대화할 수 있습니다."
+        : "관리자가 승인하면 이 프로젝트에만 참여합니다."}</p>
     <button disabled={busy} onClick={() => void run(async () => {
       await api(endpoint(projectId), "POST", source ?? {});
     }, "프로젝트 참여를 신청했습니다.")}>{state === "declined" ? "다시 신청" : "참여 신청"}</button>

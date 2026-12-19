@@ -105,7 +105,7 @@ async function detail(db: PoolClient, userId: string, id: string): Promise<Proje
   const gameLink = project.kind === "game" && !project.studio ? await gameOptions(db, id, userId) : undefined;
   const feedback = await one<{ count: number }>(db, "SELECT count(*)::int AS count FROM project_feedback WHERE project_id=$1", [id]);
   return { ...own, pages: bySection, roleChoices, applications, proposals, gameLink, feedbackCount: feedback?.count ?? 0,
-    pendingRequests: project.studio ? await pendingRequests(db, id) : undefined };
+    pendingRequests: await pendingRequests(db, id) };
 }
 const editorFields = `content,published,revision,
   CASE WHEN external_url IS NOT NULL THEN json_build_object('url',external_url,'published',link_published) END AS "externalLink"`;
@@ -317,8 +317,8 @@ export async function withdrawFromProjects(db: PoolClient, userId: string, expec
   await db.query("DELETE FROM project_applications WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_proposals WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("UPDATE users SET collaboration_address=NULL,collaboration_work='' WHERE id=$1", [userId]);
-  await db.query("DELETE FROM project_participants WHERE user_id=$1", [userId]);
-  await db.query("DELETE FROM project_join_requests WHERE user_id=$1", [userId]);
+  await db.query("DELETE FROM project_participants WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
+  await db.query("DELETE FROM project_join_requests WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_subscriptions WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_news WHERE project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("UPDATE users SET portfolio_share_id=NULL WHERE id=$1", [userId]);

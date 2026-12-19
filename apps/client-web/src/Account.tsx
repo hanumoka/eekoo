@@ -409,7 +409,7 @@ export function Account({
             </div>
             {!!withdrawal?.personalProjects && (
               <p><strong>개인 프로젝트 {withdrawal.personalProjects}개</strong>의 소개와 모집 글은 비공개로 전환되고
-                받은 지원과 보낸 협업 제안, 해당 대화는 삭제됩니다.</p>
+                동료의 참여도 끝납니다. 참여 신청과 받은 지원, 보낸 협업 제안과 해당 대화는 삭제됩니다.</p>
             )}
             <p>프로젝트 참여가 끝나며 내가 보낸 지원과 받은 협업 제안, 해당 대화도 삭제됩니다.</p>
             {withdrawal?.studios && (
