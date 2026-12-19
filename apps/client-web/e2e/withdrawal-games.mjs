@@ -1,6 +1,6 @@
 // 탈퇴하면 그 회원의 게임을 모두 삭제하는 화면 시험 (zm-docs DEC-0274 6단계, DEC-0272).
 // 반드시 platform-web-check의 독립 환경에서 실행한다. 게임 두 개(공개·운영자 중지)를 올린 회원이 커뮤니티
-// 내 계정 화면에서 「게임 2개도 함께 삭제됩니다」를 보고 탈퇴하면, 다른 회원의 플레이 화면이 닫히고 목록·공유
+// 내 계정 화면에서 「개인 게임 2개도 함께 삭제됩니다」를 보고 탈퇴하면, 다른 회원의 플레이 화면이 닫히고 목록·공유
 // 주소에서 게임이 사라지며, 조회 링크는 게임 파일 정리를 계정 정리와 따로 보여 준다. 같은 로그인 수단으로
 // 다시 가입하면 게임이 없는 새 계정이다.
 // 웹 시험 묶음은 한 DB를 함께 쓰므로, 탈퇴하는 회원은 이 시험만 쓰는 시험 회원 `leaver`다. alice·bob·owner의
@@ -107,7 +107,7 @@ try {
   assert.equal(owned, 2);
   await leaver.goto(origin+'/account');
   await leaver.getByRole('heading', { name: '계정 탈퇴' }).waitFor();
-  await leaver.getByText(`게임 ${owned}개도 함께 삭제됩니다.`, { exact: true }).waitFor();
+  await leaver.getByText(`개인 게임 ${owned}개도 함께 삭제됩니다.`, { exact: true }).waitFor();
   await leaver.getByText('삭제한 게임은 복구할 수 없고', { exact: false }).waitFor();
   assert.equal(await leaver.getByText('운영자와 앱 종료를 먼저', { exact: false }).count(), 0, '옛 종료 선행 안내 없음');
   await leaver.getByRole('button', { name: '모의 재인증', exact: true }).click();
@@ -115,10 +115,12 @@ try {
   await leaver.getByRole('button', { name: '재인증 후 조회 링크 준비', exact: true }).click();
   const link = await leaver.getByRole('textbox', { name: '탈퇴 후 데이터 삭제 조회 링크', exact: true }).inputValue();
   assert.ok(new URL(link).hash.startsWith('#withdrawal='));
+  await leaver.getByText('조회 링크를 준비했습니다. 아직 탈퇴하지 않았습니다.', {exact:true}).waitFor();
+  await leaver.getByText(`개인 게임 ${owned}개도 함께 삭제됩니다.`, { exact: true }).waitFor();
   await leaver.getByRole('checkbox', { name: '조회 링크를 보관했습니다.', exact: true }).check();
   await leaver.getByRole('checkbox', { name: '계정 복구가 불가능함을 확인했습니다.', exact: true }).check();
-  await leaver.getByText(`게임 ${owned}개도 함께 삭제됩니다.`, { exact: true }).waitFor();
-  await leaver.screenshot({ path: join(output, 'withdrawal-confirm.png'), fullPage: true });
+  await leaver.getByText(`개인 게임 ${owned}개도 함께 삭제됩니다.`, { exact: true }).waitFor();
+  await leaver.screenshot({ path: join(output, 'withdrawal-confirm.png'), fullPage: true, mask: [leaver.locator('.receipt input[type=text], .receipt input[readonly]')] });
   pass(`탈퇴 확인 화면이 함께 삭제될 게임 수(${owned}개, 운영자 중지 포함)와 복구할 수 없음을 보여 줌`);
 
   step = 'leaver:withdraw';
@@ -165,7 +167,7 @@ try {
   await loginLeaver('/my/games');
   assert.deepEqual(await api(leaver, '/developer/apps'), []);
   await leaver.goto(origin+'/account');
-  await leaver.getByText('올린 게임이 없어 함께 삭제될 게임은 없습니다.', { exact: true }).waitFor();
+  await leaver.getByText('삭제할 개인 게임이 없습니다.', { exact: true }).waitFor();
   pass('같은 로그인 수단으로 다시 가입하면 게임이 없는 새 계정');
   assert.deepEqual(errors, []);completed = true;
 } catch (error) {
@@ -173,7 +175,7 @@ try {
   failure = { step, message: error instanceof assert.AssertionError || error?.name === 'TimeoutError' ? String(error.message).split('\n')[0] : 'unexpected' };
   console.info('FAIL '+JSON.stringify(failure));
   for (const [label, page] of [['visitor', visitor], ['leaver', leaver], ['player', player], ['operator', operator]])
-    await page.screenshot({ path: join(output, `failure-${label}.png`), fullPage: true }).catch(() => {});
+    await page.screenshot({ path: join(output, `failure-${label}.png`), fullPage: true, mask:[page.locator('.receipt input')] }).catch(() => {});
   throw error;
 } finally {
   await browser.close();

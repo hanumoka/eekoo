@@ -13,6 +13,7 @@ import { ParticipationControl, RequestNumber, ReviewRequest } from "./Participat
 import { ReceivedFeedback } from "./ProjectFeedback";
 import { NewsEditor, NewsReader } from "./ProjectNews";
 import { Outputs } from "./ProjectOutputs";
+import { StudioGame } from "./StudioGame";
 import { Collaborators } from "./Collaboration";
 import { Activity, ProjectTasks, TaskPage } from "./ProjectTasks";
 import { AdmissionFields, AdmissionPanel, modes } from "./ProjectAdmission";
@@ -249,6 +250,7 @@ function Project({ project: p, ...controls }: Controls & { project: ProjectDetai
         </section>}
       </div>
       <aside>
+        {studio && p.teamGame && <StudioGame game={p.teamGame} project={p.id} studio={studio.name} {...controls} />}
         {!!p.pendingRequests?.length && <section>
           <h2>참여 신청 <span>{p.pendingRequests.length}</span></h2>
           {p.pendingRequests.map(r => <div className="pr-review" key={r.id}>

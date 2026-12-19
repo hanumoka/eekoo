@@ -10,6 +10,7 @@ import pg from "pg";
 import type { MyActivity, MyStudios, StudioView, StudioPeople, ProjectDetail, ProjectSummary, MemberMode, JoinMode } from "@zm/platform-contracts";
 import { secret } from "../src/common.js";
 import { Client } from "./trial-client.js";
+import { checkStudioGames } from "./studio-games.js";
 import type { PortfolioView, ProjectPublication } from "@zm/platform-contracts";
 
 test("첫 출시 · 스튜디오와 프로젝트의 참여 권한", {timeout: 180000}, async t => {
@@ -256,5 +257,8 @@ test("첫 출시 · 스튜디오와 프로젝트의 참여 권한", {timeout: 18
     await outside.ok(selection,"PUT",{selected:false,revision:1});
     assert.deepEqual((await visible()).items,[]);
     assert.deepEqual(await publicIntro(),after);
+  });
+  await t.test("팀 게임 등록, 공개, 시험 권한, 종료와 개인 원작의 분리",async()=>{
+    await checkStudioGames(url.href,files,owner,inside,outside,client());
   });
 });

@@ -20,7 +20,8 @@ import { publicImageUrl } from "./game-images.js";
 
 export interface AppRow {
   id: string;
-  owner_id: string;
+  owner_id: string | null;
+  studio_project_id: string | null;
   name: string;
   published: boolean;
   availability: AppAvailability;
@@ -129,9 +130,15 @@ export async function owned(
   db: PoolClient,
   id: string,
   a: Actor,
+  level: "publish" | "admin" = "publish",
 ): Promise<AppRow> {
-  // DEC-0180: any active member may own games; ownership is the only per-game gate here.
   const app = await requireApp(db, id);
+  if (app.studio_project_id) {
+    ensure(await one(db,`SELECT 1 FROM studio_game_roles WHERE project_id=$1 AND user_id=$2
+      AND (admin OR ($3 AND can_publish))`,[app.studio_project_id,a.id,level==="publish"]),
+      403,"STUDIO_GAME_FORBIDDEN",level==="admin"?"스튜디오 관리자만 변경할 수 있습니다.":"현재 관리 권한을 확인해 주세요.");
+    return app;
+  }
   ensure(app.owner_id === a.id, 403, "OWNER_REQUIRED");
   return app;
 }
@@ -250,11 +257,14 @@ export async function deleteGameNow(
     [appId],
   );
   const revokedSessions = await endRunGrants(db, appId);
+  await db.query("UPDATE projects SET game_id=NULL,game_revision=game_revision+1 WHERE game_id=$1 AND studio_id IS NOT NULL",[appId]);
   await db.query("DELETE FROM version_uploads WHERE app_id=$1", [appId]);
   const versions = await queueDeletedGameFiles(db, appId);
   return { revokedSessions, versions };
 }
 interface PublicGameRow {
+  original_game_id: string | null;
+  studio_ended: boolean;
   id: string;
   manifest: AppManifest;
   published_at: Date | null;
@@ -269,7 +279,11 @@ interface PublicGameRow {
  * Page items come from the game and its public version only (DEC-0268 4).
  */
 const PUBLIC_GAME_COLUMNS =
-  "a.id,v.manifest,a.published_at,u.creator_name,a.controls,v.update_notes,(SELECT i.id FROM game_images i WHERE i.app_id=a.id AND i.kind='cover') AS cover_id FROM apps a JOIN versions v ON v.id=a.current_version_id JOIN users u ON u.id=a.owner_id";
+  `a.id,v.manifest,a.published_at,coalesce(team.name,u.creator_name) AS creator_name,
+   a.original_game_id,team.ended_at IS NOT NULL AS studio_ended,a.controls,v.update_notes,
+   (SELECT i.id FROM game_images i WHERE i.app_id=a.id AND i.kind='cover') AS cover_id
+   FROM apps a JOIN versions v ON v.id=a.current_version_id LEFT JOIN users u ON u.id=a.owner_id
+   LEFT JOIN projects gp ON gp.id=a.studio_project_id LEFT JOIN studios team ON team.id=gp.studio_id`;
 function publicSummary(row: PublicGameRow): PublicGameSummary {
   return {
     id: row.id,
@@ -322,11 +336,16 @@ export async function publicGame(
   ).rows.map((image) => publicImageUrl(row.id, image.id));
   const project = await one<{ id: string }>(db,
     `SELECT p.id FROM projects p JOIN project_pages intro ON intro.project_id=p.id
-     JOIN apps a ON a.id=p.game_id AND a.owner_id=p.owner_id
-     JOIN users u ON u.id=p.owner_id AND u.status<>'withdrawn'
-     WHERE p.game_id=$1 AND intro.section='intro' AND intro.published`, [row.id]);
+     JOIN apps a ON a.id=p.game_id AND (a.owner_id=p.owner_id OR a.studio_project_id=p.id)
+     LEFT JOIN users u ON u.id=p.owner_id
+     WHERE p.game_id=$1 AND u.status IS DISTINCT FROM 'withdrawn' AND intro.section='intro' AND intro.published`, [row.id]);
+  const related = (await db.query<{id:string;name:string}>(`
+    SELECT a.id,v.manifest->>'name' AS name FROM apps a JOIN versions v ON v.id=a.current_version_id
+    WHERE (a.id=$2 OR a.original_game_id=$1) AND ${PUBLIC_GAME_SQL} ORDER BY a.name,a.id`,[row.id,row.original_game_id])).rows;
   return {
     ...publicSummary(row),
+    ...(row.studio_ended && { studioEnded:true }),
+    ...(related.length ? row.original_game_id ? {original:related[0]!} : {studioGames:related} : {}),
     ...(project && { projectId: project.id }),
     description: row.manifest.description,
     screenshots,
@@ -341,7 +360,14 @@ export async function validSession(
 ): Promise<SessionRow> {
   const session = await one<SessionRow>(
     db,
-    `SELECT s.*,v.manifest FROM app_sessions s JOIN versions v ON v.id=s.version_id JOIN users u ON u.id=s.user_id JOIN apps a ON a.id=s.app_id LEFT JOIN consents c ON c.user_id=s.user_id AND c.app_id=s.app_id JOIN web_sessions w ON w.hash=s.web_hash WHERE s.id=$1 AND s.status='active' AND s.expires_at>now() AND w.expires_at>now() AND NOT w.restricted AND u.status='active' AND a.availability='allowed' AND a.closure<>'closed' AND a.deleted_at IS NULL AND ((NOT s.is_preview AND c.revoked_at IS NULL AND c.fingerprint=s.fingerprint) OR (s.is_preview AND (u.operator OR a.owner_id=u.id)))`,
+    `SELECT s.*,v.manifest FROM app_sessions s JOIN versions v ON v.id=s.version_id JOIN users u ON u.id=s.user_id
+      JOIN apps a ON a.id=s.app_id LEFT JOIN consents c ON c.user_id=s.user_id AND c.app_id=s.app_id
+      JOIN web_sessions w ON w.hash=s.web_hash WHERE s.id=$1 AND s.status='active' AND s.expires_at>now()
+      AND w.expires_at>now() AND NOT w.restricted AND u.status='active' AND a.availability='allowed'
+      AND a.closure<>'closed' AND a.deleted_at IS NULL AND
+      ((NOT s.is_preview AND c.revoked_at IS NULL AND c.fingerprint=s.fingerprint)
+        OR (s.is_preview AND (u.operator OR a.owner_id=u.id OR EXISTS (
+          SELECT 1 FROM studio_game_roles g WHERE g.project_id=a.studio_project_id AND g.user_id=u.id))))`,
     [id],
   );
   ensure(
@@ -429,7 +455,9 @@ export async function preview(
   // DEC-0252 3: only the owner previews unpublished versions. Operators preview others' versions
   // only while review is on, because reviewing needs it.
   ensure(
-    a.id === app.owner_id || (a.operator && (await gameReviewEnabled(db))),
+    a.id === app.owner_id || (app.studio_project_id && await one(db,
+      "SELECT 1 FROM studio_game_roles WHERE project_id=$1 AND user_id=$2",[app.studio_project_id,a.id]))
+      || (a.operator && (await gameReviewEnabled(db))),
     404,
     "VERSION_NOT_FOUND",
   );

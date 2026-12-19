@@ -11,7 +11,11 @@ export interface DeveloperApplication {
 export interface ManagedApp {
   id: string;
   appType: AppType;
-  ownerId: string;
+  ownerId: string | null;
+  studioProjectId?: string | null;
+  studioName?: string;
+  studioAdmin?: boolean;
+  previewOnly?: boolean;
   name: string;
   published: boolean;
   availability: AppAvailability;
@@ -34,9 +38,12 @@ export interface AppVersion {
   validationError?: string;
   /** Owner's own "no paid sale/ads" confirmation (DEC-0252); not a platform check. */
   noPaymentsAdsConfirmedBy?: string | null;
+  noPaymentsOrAdsConfirmed?: boolean;
   publishedWithoutReviewAt?: string | null;
   /** What changed in this version (DEC-0268); the game page shows the public version's notes. */
   updateNotes?: string;
+  notesRevision?: number;
+  previouslyReleased?: boolean;
 }
 export interface DeletionRequest {
   id: string;

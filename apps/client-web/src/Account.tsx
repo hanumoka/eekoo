@@ -395,17 +395,19 @@ export function Account({
               ) : gamesToDelete > 0 ? (
                 <>
                   <p>
-                    <strong>게임 {gamesToDelete}개도 함께 삭제됩니다.</strong>
+                    <strong>개인 게임 {gamesToDelete}개도 함께 삭제됩니다.</strong>
                   </p>
                   <p>
-                    공개 중이거나 공개를 중단했거나 운영자가 중지한 게임도 모두
+                    공개 중이거나 공개를 중단했거나 운영자가 중지한 개인 게임도 모두
                     삭제되며, 플레이 중인 화면은 닫힙니다. 삭제한 게임은 복구할
                     수 없고, 다시 가입해도 돌아오지 않습니다.
                   </p>
                 </>
               ) : (
-                <p>올린 게임이 없어 함께 삭제될 게임은 없습니다.</p>
+                <p>삭제할 개인 게임이 없습니다.</p>
               )}
+              {!!withdrawal?.studioGamesToKeep && <p><strong>스튜디오 게임 {withdrawal.studioGamesToKeep}개 유지</strong>
+                {" "}· 직접 공개한 팀 게임은 기존 공개 상태를 유지합니다. 내 공개 권한은 종료됩니다.</p>}
             </div>
             {!!withdrawal?.personalProjects && (
               <p><strong>개인 프로젝트 {withdrawal.personalProjects}개</strong>의 소개와 모집 글은 비공개로 전환되고
@@ -508,6 +510,7 @@ export function Account({
                       confirmed: withdrawConfirmed,
                       receiptId: withdrawReceipt.receiptId,
                       gamesToDelete,
+                      studioGamesToKeep: withdrawal?.studioGamesToKeep,
                       studios: withdrawal?.studios,
                       personalProjects: withdrawal?.personalProjects,
                     },
@@ -523,6 +526,7 @@ export function Account({
                   type="checkbox"
                   required
                   checked={withdrawConfirmed}
+                  disabled={busy || gamesToDelete === null || transferRequired || !withdrawReceipt}
                   onChange={(e) => setWithdrawConfirmed(e.target.checked)}
                 />
                 계정 복구가 불가능함을 확인했습니다.

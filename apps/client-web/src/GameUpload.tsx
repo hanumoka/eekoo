@@ -78,7 +78,7 @@ export function GameUpload({
       setReviewOn(review.enabled);
       setScreenshotLimit(shots.limit);
       if (gameId) {
-        const found = apps.find(item => item.id === gameId) ?? null;
+        const found = apps.find(item => item.id === gameId && !item.previewOnly) ?? null;
         setLastDescription(versions[0]?.manifest?.description ?? "");
         setGame(found);
         if (!found) setLoadError("내 게임에서 이 게임을 찾지 못했습니다.");
@@ -98,6 +98,7 @@ export function GameUpload({
     <section className="game-upload" aria-labelledby="upload-title">
       <div className="community-title">
         <h1 id="upload-title">{game ? `${game.name} · 새 버전 올리기` : "새 게임 올리기"}</h1>
+        {game?.studioName && <p>스튜디오 <strong>{game.studioName}</strong> 명의입니다. 이전 버전은 그대로 유지합니다.</p>}
         <p>올려도 바로 공개되지 않습니다. 내 게임에서 먼저 플레이해 보고 「이 버전 공개」를 누르세요. 버전 번호는 서버가 1, 2, 3… 순서로 붙입니다.</p>
       </div>
       {/* DEC-0266 4: the first release takes no games that use realtime connections. The run CSP

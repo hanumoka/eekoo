@@ -10,6 +10,7 @@ import { ensure, hash, idSchema } from "./common.js";
 import { audit, one } from "./db.js";
 import { PUBLIC_GAME_SQL } from "./apps.js";
 import { pendingTransfer, transferRequest } from "./project-transfer.js";
+import { setPublisher, studioGamePanel } from "./studio-games.js";
 import { editorRoles, roleFields, roleFilter, setRoles } from "./recruitment-roles.js";
 import { discussion, managerThreads, memberThreads, replyToThread } from "./application-discussions.js";
 import { candidates, propose } from "./project-proposals.js";
@@ -94,6 +95,7 @@ export async function createProject(db: PoolClient, userId: string, body: unknow
 async function detail(db: PoolClient, userId: string, id: string): Promise<ProjectDetail> {
   const project = await current(db, userId, id);
   const own = { userId, ...project, participation: project.studio ? await participation(db, id, userId) : null,
+    teamGame: project.studio && project.kind === "game" ? await studioGamePanel(db,id,userId) : undefined,
     outputs: supportsOutputs(project) && (project.canManage || project.participant)
       ? await projectOutputs(db, project, userId) : undefined,
     work: project.participant ? await projectWork(db, id, userId) : undefined };
@@ -147,7 +149,7 @@ const publicFields = (section: ProjectSection) => `p.id,p.name,p.kind,s.name AS 
 const publicSource = `FROM projects p
   JOIN project_pages page ON page.project_id=p.id
   LEFT JOIN studios s ON s.id=p.studio_id LEFT JOIN users u ON u.id=p.owner_id
-  LEFT JOIN apps a ON a.id=p.game_id AND a.owner_id=p.owner_id
+  LEFT JOIN apps a ON a.id=p.game_id AND (a.owner_id=p.owner_id OR a.studio_project_id=p.id)
   LEFT JOIN versions v ON v.id=a.current_version_id
   WHERE page.published AND u.status IS DISTINCT FROM 'withdrawn'
     AND (s.ended_at IS NULL OR page.section='intro')`;
@@ -256,6 +258,8 @@ export async function projectRequest(db: PoolClient, userId: string, method: str
     if (method === "POST") return createProject(db, userId, body);
   } else {
     const id = idSchema.parse(route[0]);
+    if (route[1] === "publisher" && route.length === 2 && method === "PUT")
+      return setPublisher(db,id,userId,body);
     if (route[1] === "transfer" && route.length === 2 && method === "POST")
       return transferRequest(db, id, userId, body);
     if (route[1] === "admission" && route.length === 2 && (method === "PUT" || method === "POST"))

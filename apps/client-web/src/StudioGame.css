@@ -1,0 +1,25 @@
+.sg-project, .sg-studio, .sg-release, .sg-notes { overflow-wrap: anywhere; word-break: keep-all; line-height: 1.55; }
+.sg-candidate { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-top: 12px; }
+.pr .sg-candidate button { margin-top: 0; }
+.sg-studio { color: var(--z-accent); margin: 0 0 8px; }
+.sg-release, .sg-notes { flex-basis: 100%; display: grid; gap: 12px; background: var(--z-base); border-radius: var(--z-radius); padding: 16px; }
+.sg-release label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.sg-release input { margin-top: 5px; accent-color: var(--z-accent); flex: none; }
+.sg-notes textarea { display: block; width: 100%; margin-top: 8px; padding: 12px; font: inherit; color: var(--z-text); background: var(--z-panel); border: 1px solid var(--z-dim); border-radius: var(--z-radius); }
+.sg-notes textarea:focus-visible, .sg-release input:focus-visible { outline: 2px solid var(--z-accent); outline-offset: 2px; }
+.sg-studio a { color: inherit; text-underline-offset: 4px; }
+.sg-release button, .sg-notes button, .sg-project button { min-height: 44px; }
+.community.is-games { --soft: var(--z-panel); --danger: var(--z-bad); }
+.is-games .community-main :is(.game-state, .status) { background: var(--z-panel); color: var(--z-text); padding: 5px 10px; }
+.is-games .community-main :is(.danger, .game-state.is-stopped, .error-text) { color: var(--z-bad); }
+.is-games .community-main :is(input:not([type="checkbox"]),textarea,select) {
+  background: var(--z-base); border: 1px solid var(--z-dim); color: var(--z-text);
+  max-width: 100%; min-width: 0; min-height: 44px; border-radius: var(--z-radius); font: inherit;
+}
+.is-games :is(.field, fieldset, .actions > *) { min-width: 0; max-width: 100%; }
+.is-games :is(.upload-form,.my-game) { padding: clamp(14px, 2.5vw, 24px); }
+.is-games :is(.my-game,.game-upload) .actions { flex-wrap: wrap; }
+.is-games .community-main button { white-space: normal; }
+.is-games .sg-release { color: var(--z-text); }
+.is-games input[type="checkbox"] { accent-color: var(--z-accent); }
+.is-games .skip-link:not(:focus) { clip-path: inset(50%); }

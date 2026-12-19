@@ -598,3 +598,54 @@ CREATE TABLE IF NOT EXISTS project_recruitment_roles (
   FOREIGN KEY(project_id, section) REFERENCES project_pages(project_id, section) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS recruitment_by_role ON project_recruitment_roles(role_id, project_id);
+
+-- Studio registration never changes a personal game's owner (DEC-0373).
+ALTER TABLE apps ADD COLUMN IF NOT EXISTS studio_project_id uuid REFERENCES projects(id);
+ALTER TABLE apps ADD COLUMN IF NOT EXISTS original_game_id uuid REFERENCES apps(id);
+ALTER TABLE apps ALTER COLUMN owner_id DROP NOT NULL;
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='apps'::regclass AND conname='game_proprietor') THEN
+    ALTER TABLE apps ADD CONSTRAINT game_proprietor CHECK (
+      (owner_id IS NOT NULL AND studio_project_id IS NULL AND original_game_id IS NULL)
+      OR (owner_id IS NULL AND studio_project_id IS NOT NULL AND app_type='developer'));
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_studio_game ON apps(studio_project_id) WHERE deleted_at IS NULL;
+CREATE TABLE IF NOT EXISTS project_publishers (
+  participant_id uuid PRIMARY KEY REFERENCES project_participants(id) ON DELETE CASCADE,
+  membership_id uuid NOT NULL REFERENCES studio_members(id) ON DELETE CASCADE,
+  assigned_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE OR REPLACE VIEW studio_game_roles AS
+  SELECT p.id AS project_id, m.user_id, s.name AS studio_name, m.role='admin' AS admin,
+    m.role='admin' OR pub.participant_id IS NOT NULL AS can_publish
+  FROM projects p JOIN studios s ON s.id=p.studio_id AND s.ended_at IS NULL
+  JOIN studio_members m ON m.studio_id=s.id
+  LEFT JOIN project_participants pp ON pp.project_id=p.id AND pp.user_id=m.user_id
+  LEFT JOIN project_publishers pub ON pub.participant_id=pp.id AND pub.membership_id=m.id
+  WHERE p.kind='game' AND (m.role='admin' OR pp.id IS NOT NULL);
+CREATE TABLE IF NOT EXISTS studio_releases (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  app_id uuid NOT NULL REFERENCES apps(id),
+  version_id uuid NOT NULL REFERENCES versions(id),
+  actor_id uuid NOT NULL REFERENCES users(id),
+  confirmed_at timestamptz NOT NULL DEFAULT now(),
+  wording text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS studio_releases_by_actor ON studio_releases(actor_id,app_id);
+CREATE INDEX IF NOT EXISTS studio_releases_by_version ON studio_releases(version_id);
+ALTER TABLE versions ADD COLUMN IF NOT EXISTS notes_revision integer NOT NULL DEFAULT 0;
+
+-- Rejoining must not make a previously revoked session usable again.
+CREATE OR REPLACE FUNCTION end_lost_studio_previews() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE app_sessions r SET status='revoked' FROM apps a
+    WHERE r.app_id=a.id AND r.user_id=OLD.user_id AND r.status='active' AND r.is_preview
+      AND a.studio_project_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM studio_game_roles g WHERE g.project_id=a.studio_project_id AND g.user_id=r.user_id);
+  RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER preview_membership AFTER DELETE OR UPDATE OF role ON studio_members
+  FOR EACH ROW EXECUTE FUNCTION end_lost_studio_previews();
+CREATE OR REPLACE TRIGGER preview_participation AFTER DELETE ON project_participants
+  FOR EACH ROW EXECUTE FUNCTION end_lost_studio_previews();

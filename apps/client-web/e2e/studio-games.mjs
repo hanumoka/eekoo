@@ -1,0 +1,157 @@
+// Run only through scripts/platform-web-check.mjs. Every browser has its own session.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const origin = process.env.ZM_WEB_URL;
+assert.equal(origin, 'http://localhost:14600');
+const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL ?? 'msedge' });
+const button = (p, name) => p.getByRole('button', { name, exact: true });
+const errors = [];
+async function login(subject, next = '/profile') {
+  const page = await browser.newPage({ baseURL: origin, viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(12500);
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/login?' + new URLSearchParams({ next }));
+  await page.getByRole('combobox', { name: '시험 사용자', exact: true }).selectOption(subject);
+  await page.getByRole('combobox', { name: '모의 로그인 제공자', exact: true }).selectOption('google');
+  await page.getByRole('checkbox').check();
+  await button(page, '모의 로그인').click();
+  await page.waitForURL(u => u.pathname === next);
+  return page;
+}
+async function capture(page,locator,name) {
+  await page.evaluate(()=>document.fonts.ready);
+  await locator.evaluate(el=>el.scrollIntoView({block:'start'}));
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),page.viewportSize().width);
+  if(process.env.ZM_LAUNCH_SHOTS) await page.screenshot({path:process.env.ZM_LAUNCH_SHOTS+'/'+name+'.png'});
+}
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+const req=createRequire(new URL('../../api/package.json',import.meta.url));
+const { register }=await import(pathToFileURL(req.resolve('tsx/esm/api')).href);
+register();
+const { createZip }=await import('../../../packages/cli/src/bundle.ts');
+try {
+  const admin=await login('alice'), person=await login('bob');
+  const studio='별빛 제작소 '+crypto.randomUUID().slice(0,6);
+  const name='빛을 모으는 정원 '+crypto.randomUUID().slice(0,4);
+  const row=p=>p.locator('.studio-list > li').filter({hasText:studio});
+  const card=p=>p.locator('article.my-game').filter({hasText:name});
+  await button(admin,'스튜디오 만들기').click();
+  await admin.getByRole('textbox',{name:'스튜디오 이름'}).fill(studio);
+  await button(admin,'만들기').click();
+  await row(admin).locator('summary').click();
+  const inbox=person.locator('.sp-inbox');
+  await inbox.locator('summary').click();
+  await button(inbox,'초대 번호 만들기').click();
+  await row(admin).getByLabel('동료의 초대 번호').fill(await inbox.getByLabel('내 초대 번호').inputValue());
+  await button(row(admin),'스튜디오 초대 보내기').click();
+  await button(row(admin),'초대 취소').waitFor();
+  await button(inbox,'초대 새로고침').click();
+  await button(inbox,'가입 수락').click();
+  await row(person).waitFor();
+  await admin.goto('/my/projects/new');
+  await admin.getByLabel('운영 주체').selectOption({label:studio});
+  await admin.getByLabel('프로젝트 이름').fill('빛과 물');
+  await button(admin,'프로젝트 만들기').click();
+  await admin.locator('.sg-project').waitFor();
+  const path=new URL(admin.url()).pathname;
+  await person.goto(path);
+  await button(person,'참여하기').click();
+  await person.locator('.sg-project').waitFor();
+  const candidates=admin.locator('.sg-project summary').filter({hasText:'공개 담당자'});
+  await admin.reload();
+  await candidates.click();
+  await button(admin,'담당자 지정').click();
+  await button(admin,'지정 해제').waitFor();
+  await capture(admin,admin.locator('.sg-project'),'studio-publisher');
+  await person.reload();
+  await person.locator('.sg-project summary').filter({hasText:'팀 게임 등록'}).click();
+  await person.getByLabel('팀 게임 이름').fill(name);
+  await button(person,'등록하고 파일 올리기').click();
+  const upload=async(n)=>{
+    await person.locator('textarea[name=description]').fill('작은 정원에서 빛을 모아 보세요.');
+    await person.locator('[name=updateNotes]').fill('정원 '+n);
+    await person.getByRole('checkbox',{name:/유료 판매/}).check();
+    await person.getByRole('checkbox',{name:/권리/}).check();
+    const data=Buffer.from('<!doctype html><meta charset="utf-8"><h1>정원 '+n+'</h1>');
+    await person.getByLabel('웹 게임 ZIP').setInputFiles({name:'game.zip',mimeType:'application/zip',
+      buffer:await createZip([{path:'index.html',data}])});
+    await button(person,'올리기').click();
+    await card(person).getByText('정원 '+n,{exact:true}).waitFor();
+  };
+  await upload(1);
+  const publish=async(n)=>{
+    const line=card(person).locator('.version-list > li').filter({hasText:'정원 '+n});
+    await button(line,'이 버전 공개').click({timeout:20000});
+    assert.ok(await button(line,'공개 확정').isDisabled());
+    await line.getByRole('checkbox',{name:/계속 배포/}).check();
+    if (n===1) {
+      const form=line.locator('.sg-release');
+      assert.equal(await form.evaluate(el=>getComputedStyle(el).color),'rgb(246, 245, 250)');
+      await capture(person,form,'studio-release');
+    }
+    await button(line,'공개 확정').click();
+    await line.getByText('지금 공개 중').waitFor();
+  };
+  await publish(1);
+  const link=await card(person).getByRole('link',{name:'게임 소개 보기'}).getAttribute('href');
+  assert.equal(await button(card(person),'게임 삭제').count(),0);
+  await card(person).getByRole('link',{name:'새 버전 올리기'}).click();
+  await upload(2);
+  const second=card(person).locator('.version-list > li').filter({hasText:'정원 2'});
+  await button(second,'먼저 플레이해 보기').click({timeout:20000});
+  await person.getByRole('dialog').getByRole('checkbox').check();
+  await button(person,'확인하고 플레이').click();
+  const preview=person.frameLocator('iframe').getByRole('heading',{name:'정원 2'});
+  await preview.waitFor();
+  await button(admin,'지정 해제').click();
+  await button(admin,'담당자 지정').waitFor();
+  await preview.waitFor();
+  await admin.locator('.pa-manage summary').click();
+  await button(admin,'참여 해제').click();
+  await button(admin,'해제 확정').click();
+  await person.getByText(/시험 실행 권한이 끝나/).waitFor();
+  assert.equal(await person.locator('iframe').count(),0);
+  await person.goto(path);
+  await button(person,'참여하기').click();
+  await person.locator('.sg-project').waitFor();
+  await person.goto('/my/games');
+  await card(person).getByText(/시험 참여자/).waitFor();
+  assert.equal(await button(card(person),'게임 정보 수정').count(),0);
+  await admin.reload();
+  await candidates.click();
+  await button(admin,'담당자 지정').click();
+  await button(admin,'지정 해제').waitFor();
+  await person.reload();
+  await person.setViewportSize({width:390,height:844});
+  await publish(2);
+  await button(second,'업데이트 내용 수정').click();
+  await second.locator('.sg-notes textarea').fill('정원 2 · 꽃밭 추가');
+  await button(second,'업데이트 내용 저장').click();
+  await second.getByText(/현재 공개 버전은 2/).waitFor();
+  await second.getByText('정원 2 · 꽃밭 추가',{exact:true}).waitFor();
+  await capture(person,second,'studio-notes');
+  await person.setViewportSize({width:320,height:760});
+  await capture(person,second,'studio-narrow');
+  await admin.goto(link);
+  await admin.getByText('정원 2 · 꽃밭 추가').waitFor();
+  await button(card(person),'공개 중단').click();
+  await button(card(person),'다시 공개 (버전 2)').click();
+  const resume=card(person).locator('.sg-release');
+  await resume.getByRole('checkbox').check();
+  await button(resume,'공개 확정').click();
+  await button(card(person),'공개 중단').waitFor();
+  await admin.goto('/my/games');
+  await button(card(admin),'게임 삭제').click();
+  const confirm=card(admin).getByRole('group',{name:name+' 삭제 확인'});
+  await confirm.getByRole('checkbox').check();
+  await button(confirm,'삭제').click();
+  await card(admin).waitFor({state:'detached'});
+  assert.equal((await person.request.get('/v1'+link)).status(),404);
+  assert.deepEqual(errors,[]);
+  process.stdout.write('PASS 팀 게임 등록, 버전 공개와 시험 권한 종료, 업데이트, 재공개, 관리자 삭제\n');
+} catch(e) {
+  process.stdout.write('팀 게임 시험 실패 위치 '+e.stack?.match(/studio-games\.mjs:\d+:\d+/)?.[0]+'\n');
+  throw e;
+} finally { await browser.close(); }

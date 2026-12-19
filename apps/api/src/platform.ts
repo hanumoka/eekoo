@@ -34,6 +34,7 @@ import { EmailAuth, isEmailRoute } from "./email-auth.js";
 import { mailboxUrl } from "./mail.js";
 import { cloudRequest, clearCloud } from "./cloud.js";
 import { operatorGames, operatorMembers } from "./operator.js";
+import { changeNotes, confirmDistribution, keptTeamGames, registerStudioGame, studioRole } from "./studio-games.js";
 import {
   createStudio, myStudios, renameStudio, studioEffects, withdrawalStudios, withdrawFromStudios,
 } from "./studios.js";
@@ -177,7 +178,7 @@ function gameManifest(
     schemaVersion: 1,
     appId: app.id,
     version: String(sequence),
-    name: input.name ?? app.name,
+    name: app.studio_project_id ? app.name : input.name ?? app.name,
     description: input.description,
     category: input.category,
     entry: GAME_ENTRY,
@@ -1430,11 +1431,14 @@ export class Platform {
       // latest stop record (a former stop kind too), which only the owner and operators see (DEC-0255 2-3).
       return (
         await db.query(
-          `SELECT apps.*,closure='requested' AS closure_requested,closure='closed' AS closed,
-            CASE WHEN availability<>'allowed' THEN (SELECT e.detail->>'reason' FROM audit_events e
+          `SELECT apps.id,apps.app_type,apps.owner_id,apps.name,apps.published,apps.availability,apps.current_version_id,
+            apps.revision,apps.controls,apps.studio_project_id,role.studio_name,role.admin AS studio_admin,
+            role.can_publish IS FALSE AS preview_only,closure='requested' AS closure_requested,closure='closed' AS closed,
+            CASE WHEN availability<>'allowed' AND role.can_publish IS NOT FALSE THEN (SELECT e.detail->>'reason' FROM audit_events e
               WHERE e.action='app.availability' AND e.target_id=apps.id::text AND e.detail->>'status'<>'allowed'
               ORDER BY e.created_at DESC,e.id DESC LIMIT 1) END AS stop_reason
-           FROM apps WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY name`,
+           FROM apps LEFT JOIN studio_game_roles role ON role.project_id=apps.studio_project_id AND role.user_id=$1
+           WHERE (apps.owner_id=$1 OR role.user_id IS NOT NULL) AND apps.deleted_at IS NULL ORDER BY apps.name`,
           [a.id],
         )
       ).rows.map(camel);
@@ -1443,6 +1447,8 @@ export class Platform {
         .object({
           name: z.string().trim().min(1).max(60),
           creatorName: z.string().max(400).optional(),
+          studioProjectId: idSchema.optional(),
+          originalGameId: idSchema.optional(),
           // DEC-0268 2: written on game registration (S13) or later in game management (S14).
           controls: controlsSchema.optional(),
         })
@@ -1455,6 +1461,11 @@ export class Platform {
         "LOGIN_REQUIRED",
         "로그인이 필요합니다.",
       );
+      if (data.studioProjectId) {
+        ensure(data.creatorName===undefined,400,"PERSONAL_NAME_NOT_ALLOWED");
+        return registerStudioGame(db,a.id,data.studioProjectId,data.name,data.controls??"",data.originalGameId);
+      }
+      ensure(!data.originalGameId,400,"STUDIO_PROJECT_REQUIRED");
       // DEC-0280 1: the first game needs a creator name. A member who already has one keeps it;
       // renaming is done on the account screen.
       const member = await one<{ creator_name: string | null }>(
@@ -1493,7 +1504,7 @@ export class Platform {
         .object({ confirmed: z.literal(true), revision: revisionSchema })
         .strict()
         .parse(body);
-      const app = await owned(db, at(2), a);
+      const app = await owned(db, at(2), a, "admin");
       ensure(app.revision === data.revision, 409, "REVISION_CONFLICT");
       // 4) No new launches, and issued run grants end now: open play screens close at their next check.
       // 5-6) Bundle file cleanup of every version starts without waiting; nothing else is removed.
@@ -1530,6 +1541,8 @@ export class Platform {
       const app = await owned(db, at(2), a);
       ensure(app.closure === "open", 409, "APP_CLOSING");
       ensure(app.revision === data.revision, 409, "REVISION_CONFLICT");
+      if (app.studio_project_id && app.current_version_id && app.name!==data.name)
+        await owned(db,app.id,a,"admin");
       await db.query("UPDATE apps SET name=$1,controls=COALESCE($3,controls),revision=revision+1 WHERE id=$2", [
         data.name,
         app.id,
@@ -1549,7 +1562,23 @@ export class Platform {
       segments[1] === "apps" &&
       segments.length >= 4
     ) {
+      if (method==="GET" && segments[3]==="versions" && segments.length===4) {
+        const item=await requireApp(db,at(2));
+        if (item.studio_project_id) {
+          const role=await studioRole(db,item.studio_project_id,a.id);
+          ensure(role,403,"PREVIEW_FORBIDDEN","현재 이 프로젝트에서 시험할 수 없습니다.");
+          // Do not expose confirmation records, uploader accounts or the operator's private review to testers.
+          return (await db.query(`SELECT v.id,v.app_id,v.manifest,v.validation_status,v.review_status,
+            CASE WHEN $2 THEN v.reason END AS reason,CASE WHEN $2 THEN v.validation_error END AS validation_error,
+            CASE WHEN $2 THEN v.update_notes END AS update_notes,v.notes_revision,
+            v.no_payments_ads_confirmed_by IS NOT NULL AS no_payments_or_ads_confirmed,
+            EXISTS(SELECT 1 FROM studio_releases r WHERE r.version_id=v.id) AS previously_released
+            FROM versions v WHERE v.app_id=$1 ORDER BY v.sequence DESC`,[item.id,role.can_publish])).rows.map(camel);
+        }
+      }
       const app = await owned(db, at(2), a);
+      if (method === "PUT" && segments[3]==="versions" && segments[5]==="notes" && segments.length===6)
+        return changeNotes(db,app,a.id,at(4),body);
       if (method === "GET" && segments[3] === "page" && segments.length === 4) {
         // DEC-0268 2: the items the owner edits, in any state but deleted.
         const images = await gameImages(db, app.id);
@@ -1584,7 +1613,7 @@ export class Platform {
         }
       }
       if (segments[3] === "versions") {
-        if (method === "GET")
+        if (method === "GET" && segments.length===4)
           return (
             await db.query(
               "SELECT * FROM versions WHERE app_id=$1 ORDER BY created_at DESC",
@@ -1659,7 +1688,7 @@ export class Platform {
       }
       if (method === "POST" && segments[3] === "releases") {
         const data = z
-          .object({ versionId: idSchema, revision: revisionSchema })
+          .object({ versionId: idSchema, revision: revisionSchema, distributionConfirmed:z.literal(true).optional() })
           .strict()
           .parse(body);
         ensure(
@@ -1692,6 +1721,7 @@ export class Platform {
         ensure(app.revision === data.revision, 409, "REVISION_CONFLICT");
         const reviewOn = await gameReviewEnabled(db);
         await clearForPublication(db, app.id, data.versionId, reviewOn);
+        await confirmDistribution(db,app,a.id,data.versionId,data.distributionConfirmed);
         await db.query(
           // DEC-0269: the list orders by when the game became public; a new version keeps it.
           "UPDATE apps SET current_version_id=$1,published=true,published_at=CASE WHEN published AND published_at IS NOT NULL THEN published_at ELSE now() END,revision=revision+1 WHERE id=$2",
@@ -1713,7 +1743,7 @@ export class Platform {
         // publishes again. DEC-0259 2: publishing again may pick a version; the default is the
         // version that was public when publication stopped.
         const data = z
-          .object({ published: z.boolean(), revision: revisionSchema, versionId: idSchema.optional() })
+          .object({ published: z.boolean(), revision: revisionSchema, versionId: idSchema.optional(), distributionConfirmed:z.literal(true).optional() })
           .strict()
           .parse(body);
         ensure(app.revision === data.revision, 409, "REVISION_CONFLICT");
@@ -1731,6 +1761,7 @@ export class Platform {
           // version's upload confirmations are checked again before anything becomes public.
           versionId = data.versionId ?? (await currentVersion(db, app)).id;
           await clearForPublication(db, app.id, versionId, reviewOn);
+          await confirmDistribution(db,app,a.id,versionId,data.distributionConfirmed);
         }
         await db.query(
           "UPDATE apps SET published=$1,current_version_id=$3,published_at=CASE WHEN $1 AND NOT published THEN now() ELSE published_at END,revision=revision+1 WHERE id=$2",
@@ -1743,6 +1774,7 @@ export class Platform {
         return { ok: true };
       }
       if (method === "POST" && segments[3] === "closure-requests") {
+        ensure(!app.studio_project_id,403,"PERSONAL_GAME_REQUIRED");
         ensure(app.closure !== "closed", 409, "ALREADY_CLOSED");
         await db.query(
           "UPDATE apps SET closure='requested',revision=revision+1 WHERE id=$1",
@@ -1752,6 +1784,7 @@ export class Platform {
         return { ok: true };
       }
       if (method === "POST" && segments[3] === "credentials") {
+        if (app.studio_project_id) await owned(db,app.id,a,"admin");
         ensure(app.closure === "open", 409, "APP_CLOSING");
         const value = secret();
         await db.query(
@@ -2008,11 +2041,13 @@ export class Platform {
         "CURRENT_ACCOUNT_CHANGED", "로그인 계정이 바뀌었습니다. 현재 계정으로 다시 확인해 주세요.");
       const studios = await studioEffects(db, a.id);
       const personalProjects = await personalProjectCount(db, a.id);
+      const studioGamesToKeep=await keptTeamGames(db,a.id);
       // DEC-0272 4: the confirmation screen shows how many games the withdrawal deletes. Suspended
       // members reach this through the restricted session too (DEC-0272 7).
       return {
         ...(studios.length ? { studios } : {}),
         ...(personalProjects ? { personalProjects } : {}),
+        ...(studioGamesToKeep ? { studioGamesToKeep } : {}),
         gamesToDelete:
           (
             await one<{ n: number }>(
@@ -2031,6 +2066,7 @@ export class Platform {
           // The count the screen showed. When given it must still be true, so a game added in
           // another tab is never deleted without being counted on the confirmation screen.
           gamesToDelete: z.number().int().nonnegative().optional(),
+          studioGamesToKeep: z.number().int().nonnegative().optional(),
           studios: withdrawalStudios.optional(),
           personalProjects: z.number().int().nonnegative().optional(),
         })
@@ -2057,6 +2093,8 @@ export class Platform {
         [data.receiptId, a.id],
       );
       ensure(receipt, 409, "WITHDRAWAL_RECEIPT_REQUIRED");
+      ensure((data.studioGamesToKeep??0)===await keptTeamGames(db,a.id),409,"WITHDRAWAL_GAMES_CHANGED",
+        "직접 공개한 팀 게임 수를 다시 확인해 주세요.");
       await withdrawFromStudios(db, a.id, data.studios);
       await withdrawFromProjects(db, a.id, data.personalProjects);
       // DEC-0272 2-3: the withdrawal deletes every personal game regardless of publication status.

@@ -25,9 +25,11 @@ export function CommunityLayout({
     || route.name === "application" || route.name === "collaborators" || route.name === "proposal";
   const activity = route.name === "activity" || route.name === "task";
   const news = route.name === "news";
+  const games = route.name === "my-games" || route.name === "new-game" || route.name === "new-version";
   const portfolio = route.name === "my-portfolio" || route.name === "portfolio" || route.name === "member";
   return (
     <div className={projects || activity || news || portfolio || route.name === "publication" ? "community is-profile is-projects"
+      : games ? "community is-profile is-games"
       : browsing ? "community is-profile is-browsing" : route.name === "profile" ? "community is-profile" : "community"}>
       <a className="skip-link" href="#community-main">본문으로 건너뛰기</a>
       <header className="community-header">

@@ -85,7 +85,7 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | POST /me/email/password | `{password,newPassword}` → `{ok:true}`. 모든 기존 세션 철회 |
 | GET /store/apps?q=&category=&appType= | AppView[]. appType은 default/developer, 카테고리와 교집합 |
 | GET /store/apps/:id | AppView |
-| GET /games?q= | 로그인 없이 `PublicGameSummary[]`(`id,name,creatorName,version,publishedAt,coverUrl`). `coverUrl`은 대표 이미지의 같은 origin 경로(없으면 null)다(zm-docs DEC-0268). `creatorName`은 소유자의 현재 제작자 이름이다(zm-docs DEC-0280). 현재 공개 버전의 게임 이름과 소개 글을 검색한다. 제작자 이름과 이전 버전은 검색하지 않는다. 최근 공개순으로 최대 200건을 반환한다(zm-docs DEC-0234·DEC-0380). |
+| GET /games?q= | 로그인 없이 `PublicGameSummary[]`(`id,name,creatorName,version,publishedAt,coverUrl`). `coverUrl`은 대표 이미지의 같은 origin 경로(없으면 null)다(zm-docs DEC-0268). `creatorName`은 개인 제작자의 현재 이름 또는 스튜디오 이름이다(zm-docs DEC-0280). 현재 공개 버전의 게임 이름과 소개 글을 검색한다. 제작자 이름과 이전 버전은 검색하지 않는다. 최근 공개순으로 최대 200건을 반환한다(zm-docs DEC-0234·DEC-0380). |
 | GET /games/:id/images/:imageId | 로그인 없이 그림 원문(`image/png`·`image/jpeg`·`image/webp`, 내용 검사로 정한 형식). 게임이 지금 공개 대상일 때만 준다. 아니면 그림이 있어도 404 `GAME_UNAVAILABLE`(DEC-0254). 응답은 `Cache-Control: no-store`, `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin` |
 | GET /games/:id | 로그인 없이 `PublicGameView`(요약 + `description,screenshots,controls,updateNotes`). 같은 제작자의 공개 소개가 이 게임에 연결된 경우에만 `projectId`를 준다. `updateNotes`는 공개 중인 버전의 것만 준다(DEC-0268). 없는·공개 전·공개 중단·운영자 중지·종료·삭제·형식이 틀린 ID는 모두 404 `GAME_UNAVAILABLE` 「이용할 수 없는 게임입니다.」만 준다(DEC-0254) |
 | GET /me/apps?q=&category=&appType= | AppView[]. 명시적 추가 + 숨기지 않은 기본앱 |
@@ -107,18 +107,20 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | POST /operator/developers/:userId/revoke | `{reason}` |
 | GET /me | 사용자 객체. `creatorName`(없으면 null)을 포함한다 |
 | PUT /me/creator-name | `{creatorName}` → `{creatorName}`. 앞뒤 공백을 지우고 빈 값·40자 초과·제어 문자는 400 `CREATOR_NAME_INVALID`. 그 회원의 모든 게임에 바로 보인다(DEC-0280) |
-| GET /developer/apps | 본인 앱 객체[]. 삭제한 게임은 빠진다. 운영자 중지 중이면 마지막 중지 사유 `stopReason`을 준다(DEC-0255) |
-| POST /developer/apps | `{name, creatorName?, controls?}` → `{id,...}`. `controls`는 조작법(일반 글, 2,000자 이하, DEC-0268). 제작자 이름이 없는 회원은 `creatorName`이 필수다(없으면 400 `CREATOR_NAME_REQUIRED`). 이미 있으면 바꾸지 않는다(DEC-0280) |
-| PUT /developer/apps/:id/info | `{name,description,controls?,revision}` → `{ok:true}`. `controls`를 빼면 조작법은 그대로다. 소유자만, 삭제한 게임은 404. 모든 버전의 이름·설명을 바꾸며 파일·권한·동의 지문은 그대로다. 공개 중단·운영자 중지 중에는 공개되지 않는다(DEC-0259) |
-| GET /developer/apps/:id/page | → `GamePageItemsView` `{controls,cover,screenshots,screenshotLimit}`. 소유자만, 공개 상태와 관계없이(삭제 제외). 그림의 `url`은 아래 소유자 경로다 |
-| POST /developer/apps/:id/images?kind=cover\|screenshot&rightsConfirmed=true | 그림 원문(`Content-Type: image/png`·`image/jpeg`·`image/webp`) → `GameImageView`. 소유자만. 파일 앞부분 서명으로 PNG·JPEG·WebP를 판별하고 SVG·GIF·이름만 바꾼 파일은 415 `IMAGE_TYPE_UNSUPPORTED`. 5 MB 초과 413 `IMAGE_TOO_LARGE`, 가로·세로 4,096픽셀 초과 400 `IMAGE_DIMENSIONS_INVALID`, 권리 확인이 없으면 400 `RIGHTS_CONFIRMATION_REQUIRED`(확인한 회원·시각·문구 판을 그림에 기록). 스크린샷이 운영 설정 장수에 이르면 409 `SCREENSHOT_LIMIT_REACHED`(`limit`). 대표 이미지는 하나이며 새로 올리면 이전 것을 바꾼다(DEC-0268) |
-| GET /developer/apps/:id/images/:imageId | 소유자만 그림 원문. 공개 전·공개 중단·운영자 중지 중에도 본다 |
-| DELETE /developer/apps/:id/images/:imageId | → `{ok:true}`. 소유자만. 파일도 같은 트랜잭션에서 지운다 |
-| DELETE /developer/apps/:id | `{confirmed:true,revision}` → `{ok:true}`. 소유자만 바로 삭제한다. 공개를 내리고 실행 세션을 끊으며 모든 버전의 번들 파일 정리(`game_file_cleanups`, worker)를 넣는다. 소개 그림이 있던 게임은 그림 폴더 정리 작업(`kind='images'`)도 넣는다. 이후 그 게임의 모든 요청은 404다(DEC-0258) |
-| POST /developer/apps/:id/version-uploads | `{description, name?, category?, permissions?, apiOrigins?, privacyNotice?, updateNotes?, rightsConfirmed:true}`. `updateNotes`는 이 버전의 업데이트 내용(2,000자 이하)이며 버전 객체의 `updateNotes`에 남는다(DEC-0268) → `{uploadId, expiresAt, limits}`. 본인 게임만. `rightsConfirmed`가 `true`가 아니면 400 `RIGHTS_CONFIRMATION_REQUIRED`. `noPaymentsOrAdsConfirmed:true`(유료 판매·결제·광고 SDK·광고 수익화 없음 자기 확인, DEC-0252)는 검수가 꺼져 있으면 필수(없으면 400 `NO_PAYMENTS_OR_ADS_CONFIRMATION_REQUIRED`)이고 켜져 있으면 선택이다. 보내면 확인한 회원·시각·문구 판을 버전에 기록한다. 업로드 번호는 1시간·1회용 |
+| GET /developer/apps | 개인 게임과 현재 관리하거나 시험할 수 있는 팀 게임을 반환한다. 시험 전용이면 `previewOnly`를 켜고 중지 사유와 내부 심사 내용은 숨긴다. 삭제한 게임은 제외한다. 운영자 중지 중이면 마지막 중지 사유 `stopReason`을 준다(DEC-0255) |
+| POST /developer/apps | `{name, creatorName?, controls?}` → `{id,...}`. `controls`는 조작법(일반 글, 2,000자 이하, DEC-0268). 팀 게임은 `studioProjectId`와 선택 사항인 `originalGameId`로 별도 등록한다. 해당 프로젝트의 현재 관리자나 공개 담당자만 요청할 수 있다. 개인 게임을 등록하며 제작자 이름이 없는 회원은 `creatorName`이 필수다(없으면 400 `CREATOR_NAME_REQUIRED`). 이미 있으면 바꾸지 않는다(DEC-0280) |
+| PUT /developer/apps/:id/info | `{name,description,controls?,revision}` → `{ok:true}`. `controls`를 빼면 조작법은 그대로다. 개인 소유자 또는 팀의 관리자와 공개 담당자가 수정한다. 팀 게임 이름은 첫 공개 이후 관리자만 수정한다. 삭제한 게임은 404. 모든 버전의 이름·설명을 바꾸며 파일·권한·동의 지문은 그대로다. 공개 중단·운영자 중지 중에는 공개되지 않는다(DEC-0259) |
+| GET /developer/apps/:id/page | → `GamePageItemsView` `{controls,cover,screenshots,screenshotLimit}`. 개인 소유자 또는 팀의 관리자와 공개 담당자만, 공개 상태와 관계없이(삭제 제외). 그림의 `url`은 아래 소유자 경로다 |
+| POST /developer/apps/:id/images?kind=cover\|screenshot&rightsConfirmed=true | 그림 원문(`Content-Type: image/png`·`image/jpeg`·`image/webp`) → `GameImageView`. 개인 소유자 또는 팀의 관리자와 공개 담당자만. 파일 앞부분 서명으로 PNG·JPEG·WebP를 판별하고 SVG·GIF·이름만 바꾼 파일은 415 `IMAGE_TYPE_UNSUPPORTED`. 5 MB 초과 413 `IMAGE_TOO_LARGE`, 가로·세로 4,096픽셀 초과 400 `IMAGE_DIMENSIONS_INVALID`, 권리 확인이 없으면 400 `RIGHTS_CONFIRMATION_REQUIRED`(확인한 회원·시각·문구 판을 그림에 기록). 스크린샷이 운영 설정 장수에 이르면 409 `SCREENSHOT_LIMIT_REACHED`(`limit`). 대표 이미지는 하나이며 새로 올리면 이전 것을 바꾼다(DEC-0268) |
+| GET /developer/apps/:id/images/:imageId | 개인 소유자 또는 팀의 관리자와 공개 담당자만 그림 원문. 공개 전·공개 중단·운영자 중지 중에도 본다 |
+| DELETE /developer/apps/:id/images/:imageId | → `{ok:true}`. 개인 소유자 또는 팀의 관리자와 공개 담당자만. 파일도 같은 트랜잭션에서 지운다 |
+| DELETE /developer/apps/:id | `{confirmed:true,revision}` → `{ok:true}`. 개인 소유자 또는 스튜디오 관리자만 삭제한다. 공개를 내리고 실행 세션을 끊으며 모든 버전의 번들 파일 정리(`game_file_cleanups`, worker)를 넣는다. 소개 그림이 있던 게임은 그림 폴더 정리 작업(`kind='images'`)도 넣는다. 이후 그 게임의 모든 요청은 404다(DEC-0258) |
+| POST /developer/apps/:id/version-uploads | `{description, name?, category?, permissions?, apiOrigins?, privacyNotice?, updateNotes?, rightsConfirmed:true}`. `updateNotes`는 이 버전의 업데이트 내용(2,000자 이하)이며 버전 객체의 `updateNotes`에 남는다(DEC-0268) → `{uploadId, expiresAt, limits}`. 개인 소유자 또는 팀의 관리자와 공개 담당자만 올린다. 팀 게임의 이름은 파일과 별도로 관리한다. `rightsConfirmed`가 `true`가 아니면 400 `RIGHTS_CONFIRMATION_REQUIRED`. `noPaymentsOrAdsConfirmed:true`(유료 판매·결제·광고 SDK·광고 수익화 없음 자기 확인, DEC-0252)는 검수가 꺼져 있으면 필수(없으면 400 `NO_PAYMENTS_OR_ADS_CONFIRMATION_REQUIRED`)이고 켜져 있으면 선택이다. 보내면 확인한 회원·시각·문구 판을 버전에 기록한다. 업로드 번호는 1시간·1회용 |
 | PUT /developer/apps/:id/version-uploads/:uploadId | application/zip 원문(스트리밍) → 버전 객체. 맨 위 `index.html`만 필수이며 `manifest.json`은 읽지 않는다. 버전 번호는 서버가 1, 2, 3… 순서로 붙인다. X-CSRF-Token 필수 |
 | POST /developer/apps/:id/versions | 410 `UPLOAD_FLOW_CHANGED`. 위 두 단계를 쓴다 |
-| GET /developer/apps/:id/versions | 버전 객체[] |
+| GET /developer/apps/:id/versions | 버전 목록. 팀의 시험 참여자에게는 확인자 계정과 검수 사유를 주지 않는다. |
+| PUT /developer/apps/:id/versions/:versionId/notes | `{notes,revision}`으로 해당 버전의 업데이트 내용만 바꾼다. 저장 결과의 `currentVersion`으로 현재 공개 중인 버전도 확인한다. |
+| PUT /me/projects/:id/publisher | 관리자가 프로젝트 참여자 번호와 지정 여부 `{id,enabled}`를 보낸다. 소속과 참여 중 하나라도 끝나면 담당자 지정도 끝난다. |
 | GET /developer/game-version-review | `{enabled,updatedAt}`. 로그인 회원이 현재 검수 설정을 확인한다 |
 | GET /developer/game-screenshot-limit | `{limit,updatedAt}`. 로그인 회원이 스크린샷 최대 장수를 확인한다(처음 값 5, DEC-0268) |
 | GET /operator/settings/game-screenshot-limit | `{limit,updatedAt}`. 운영자 전용 |
@@ -128,8 +130,8 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | POST /developer/versions/:id/submit | 검증 통과한 판 제출 |
 | GET /operator/reviews | 검수 판 객체[] |
 | POST /operator/versions/:id/decisions | `{decision:'approved'|'changes_requested'|'rejected',reason}` |
-| POST /developer/apps/:id/releases | `{versionId,revision}`. 검수 켜짐: 승인 판만(409 `VERSION_NOT_APPROVED`). 검수 꺼짐: 검사 통과·유료 판매·광고 없음 확인이 있는 판을 승인 없이 공개(없으면 409 `NO_PAYMENTS_OR_ADS_CONFIRMATION_REQUIRED`, 운영자가 반려한 판은 409 `VERSION_REJECTED`). 운영자 중지·종료 중이면 409 `PUBLICATION_BLOCKED` |
-| PUT /developer/apps/:id/publication | `{published:boolean,revision,versionId?}`. 공개 중단은 하던 판을 두고 새 실행만 막는다(DEC-0257). 다시 공개의 `versionId`가 없으면 중단 직전 버전이다(DEC-0259). 운영자 중지 중 다시 공개는 409 `PUBLICATION_BLOCKED`. 다시 공개는 새 공개 요청으로 보고 그때의 검수 설정을 적용한다. 공개되는 순간(`published_at`)을 기록해 목록 순서로 쓴다. 이미 공개 중인 게임의 새 버전 공개는 이 시각을 바꾸지 않는다 |
+| POST /developer/apps/:id/releases | `{versionId,revision}`. 팀 게임은 매번 `distributionConfirmed:true`도 필요하다. 검수 켜짐: 승인 판만(409 `VERSION_NOT_APPROVED`). 검수 꺼짐: 검사 통과·유료 판매·광고 없음 확인이 있는 판을 승인 없이 공개(없으면 409 `NO_PAYMENTS_OR_ADS_CONFIRMATION_REQUIRED`, 운영자가 반려한 판은 409 `VERSION_REJECTED`). 운영자 중지·종료 중이면 409 `PUBLICATION_BLOCKED` |
+| PUT /developer/apps/:id/publication | `{published:boolean,revision,versionId?}`. 공개 중단은 하던 판을 두고 새 실행만 막는다(DEC-0257). 팀 게임은 다시 공개할 때마다 `distributionConfirmed:true`가 필요하다. 다시 공개의 `versionId`가 없으면 중단 직전 버전이다(DEC-0259). 운영자 중지 중 다시 공개는 409 `PUBLICATION_BLOCKED`. 다시 공개는 새 공개 요청으로 보고 그때의 검수 설정을 적용한다. 공개되는 순간(`published_at`)을 기록해 목록 순서로 쓴다. 이미 공개 중인 게임의 새 버전 공개는 이 시각을 바꾸지 않는다 |
 | PUT /operator/apps/:id/availability | `{status:'allowed'|'stopped',reason,revision}` → `{ok,availability,public}`. 운영자 게임 중지는 한 종류다(zm-docs DEC-0253). 중지하면 모든 버전(소유자 먼저 플레이 포함)의 새 실행 권한을 주지 않고, 발급한 실행 세션·앱 토큰·미사용 코드를 끊으며, 플레이 중인 화면은 다음 확인(5초 주기)에서 안내와 함께 닫힌다. 사유는 필수(빈 값 400). 예전 값 `normal_suspended`·`emergency_suspended`는 400 `STOP_KIND_REMOVED`. 같은 상태로 바꾸면 409 `ALREADY_STOPPED`·`NOT_STOPPED`. 해제는 상태만 되돌리며 `public`이 지금 공개 조건(소유자 공개 중·공개 가능한 버전)을 충족하는지 알려 준다(DEC-0254 5). 감사 기록 `app.availability` |
 | GET /operator/games?q= | 운영자 전용. 회원 게임을 ID(정확히) 또는 이름 일부로 찾는다(최대 50개, 삭제한 게임 제외) → `OperatorGameView[]`(공개 여부·중지 사유·중지/해제 이력 최근 20건) |
 | GET /operator/apps | 앱 객체[] |
@@ -138,8 +140,8 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | PUT /operator/users/:id/availability | `{status:'active'|'suspended',reason}`. 사유 필수, 같은 상태는 409 `ALREADY_SUSPENDED`·`NOT_SUSPENDED`. 정지된 회원은 로그인해도 올리기·내 게임·플레이가 막히고(403 `ACCOUNT_SUSPENDED`) 데이터는 남는다. 그 회원의 게임은 중지되지 않으며 해제해도 따로 한 게임 중지는 풀리지 않는다(zm-docs DEC-0271). 감사 기록 `user.availability` |
 | (게임 신고) | 없음. 첫 버전에는 게임 신고를 두지 않는다(zm-docs DEC-0256). 예전 `POST /apps/:id/reports`·`GET /me/reports`·`GET /operator/reports`·`POST /operator/reports/:id/decisions`는 404. 남은 `reports` 행은 보여 주지 않는다 |
 | POST /me/withdrawal/prepare | 최근 재인증 → `{receiptId,lookupSecret}`. 링크를 먼저 보관, 탈퇴는 아직 접수하지 않음 |
-| GET /me/withdrawal | → `{gamesToDelete, personalProjects?, studios?}`. 함께 삭제될 개인 게임 수와 소속 팀별 `{id, name, effect}`를 보여 준다. `leave`는 소속 종료, `end`는 마지막 구성원의 탈퇴로 팀 활동 종료, `transfer`는 관리자 승계 필요를 뜻한다. 개인 프로젝트가 있으면 아직 공개하지 않은 것까지 포함해 `personalProjects`로 수를 알린다. 소속이 없으면 `studios`를 생략한다. 웹은 `expectedUserId`를 쿼리에 넣어 화면을 연 계정과 세션이 다르면 409 `CURRENT_ACCOUNT_CHANGED`를 받는다. 정지된 회원도 확인할 수 있다. |
-| POST /me/withdrawal | `{confirmed:true,receiptId,gamesToDelete?,personalProjects?,studios?}`와 최근 재인증 → `{status:'withdrawn',deletedGames}`. 확인 화면에서 받은 팀 목록을 순서대로 보낸다. 서버가 다시 확인해 승계가 필요하면 409 `STUDIO_TRANSFER_REQUIRED`, 팀 목록이나 이름·결과가 달라지면 409 `WITHDRAWAL_STUDIOS_CHANGED`, 보낸 게임 수가 다르면 409 `WITHDRAWAL_GAMES_CHANGED`로 거부한다. 개인 프로젝트 수가 다르면 409 `WITHDRAWAL_PROJECTS_CHANGED`로 거부한다. 참여를 종료하고 본인이 보낸 지원과 개인 프로젝트로 받은 지원을 해당 대화와 함께 삭제한다. 개인 프로젝트 글은 모두 비공개로 바꾼다. 계정 탈퇴, 소속과 팀 활동 종료, 모든 개인 게임 삭제를 한 트랜잭션으로 처리한다(DEC-0272·0325·0326). 정지된 회원도 같은 조건으로 탈퇴하고 보관한 링크로 결과를 확인한다. |
+| GET /me/withdrawal | → `{gamesToDelete, studioGamesToKeep?, personalProjects?, studios?}`. 직접 공개한 팀 게임은 버전 수와 관계없이 한 번만 세어 유지 건수를 알린다. 함께 삭제될 개인 게임 수와 소속 팀별 `{id, name, effect}`를 보여 준다. `leave`는 소속 종료, `end`는 마지막 구성원의 탈퇴로 팀 활동 종료, `transfer`는 관리자 승계 필요를 뜻한다. 개인 프로젝트가 있으면 아직 공개하지 않은 것까지 포함해 `personalProjects`로 수를 알린다. 소속이 없으면 `studios`를 생략한다. 웹은 `expectedUserId`를 쿼리에 넣어 화면을 연 계정과 세션이 다르면 409 `CURRENT_ACCOUNT_CHANGED`를 받는다. 정지된 회원도 확인할 수 있다. |
+| POST /me/withdrawal | `{confirmed:true,receiptId,gamesToDelete?,studioGamesToKeep?,personalProjects?,studios?}`와 최근 재인증 → `{status:'withdrawn',deletedGames}`. 확인 화면에서 받은 팀 목록을 순서대로 보낸다. 서버가 다시 확인해 승계가 필요하면 409 `STUDIO_TRANSFER_REQUIRED`, 팀 목록이나 이름·결과가 달라지면 409 `WITHDRAWAL_STUDIOS_CHANGED`, 보낸 게임 수가 다르면 409 `WITHDRAWAL_GAMES_CHANGED`로 거부한다. 개인 프로젝트 수가 다르면 409 `WITHDRAWAL_PROJECTS_CHANGED`로 거부한다. 참여를 종료하고 본인이 보낸 지원과 개인 프로젝트로 받은 지원을 해당 대화와 함께 삭제한다. 개인 프로젝트 글은 모두 비공개로 바꾼다. 계정 탈퇴, 소속과 팀 활동 종료, 모든 개인 게임 삭제를 한 트랜잭션으로 처리한다(DEC-0272·0325·0326). 정지된 회원도 같은 조건으로 탈퇴하고 보관한 링크로 결과를 확인한다. |
 | GET /developer/deletion-requests | 본인 앱의 외부 삭제 요청[] |
 | POST /developer/deletion-requests/:id/results | `{status:'processing'|'developer_reported_completed'|'needs_attention',note}` |
 | GET /withdrawal-status | `Authorization: Bearer <조회비밀>` → 최소 삭제 상태. `platformStatus`는 계정 정리만 뜻한다. `games`는 `{deleted,fileCleanup:'in_progress'|'completed'|'no_games'}`로 탈퇴가 지운 게임의 파일 정리를 따로 알린다(DEC-0272 6). external 항목은 `{appId,appName,status}` |
@@ -148,7 +150,7 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | POST /developer/apps/:id/credentials | 서버 자격 발급·회전. 응답을 한 번만 표시 |
 | POST /app-auth/exchange | 앱 자격 HTTP Basic + `{code,verifier}` → `{token,appUserId,expiresAt}` |
 | POST /app-auth/introspect | 앱 자격 HTTP Basic + `{token}` → `{active,appUserId?}` |
-| POST /preview-sessions | 소유자(검수가 켜져 있으면 운영자도)의 `{versionId,confirmed:true}` → `AppSessionView`와 `isPreview:true`. 별도 앱 사용자·로컬 저장 영역 |
+| POST /preview-sessions | 개인 소유자 또는 스튜디오 관리자와 해당 프로젝트의 내부 참여자(검수가 켜져 있으면 운영자도)의 `{versionId,confirmed:true}` → `AppSessionView`와 `isPreview:true`. 별도 앱 사용자·로컬 저장 영역 |
 | GET /versions/:id/bundle | 소유자·운영자만 원본 ZIP 다운로드 |
 | POST /auth/native/prepare | 현재 웹 세션·CSRF와 `{provider,intent:'link' 또는 'reauth',challenge}` → 단회 `startUrl` |
 | GET /auth/native/start | 단회 ticket 소비 → 원 계정에 결합된 OAuth 시작 |

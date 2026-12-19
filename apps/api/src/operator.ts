@@ -47,7 +47,8 @@ async function history(
 interface GameRow {
   id: string;
   name: string;
-  owner_id: string;
+  owner_id: string | null;
+  studio_name: string | null;
   creator_name: string | null;
   published: boolean;
   closed: boolean;
@@ -66,10 +67,11 @@ export async function operatorGames(
   const q = query.trim().slice(0, 100);
   const rows = (
     await db.query<GameRow>(
-      `SELECT a.id,COALESCE(v.manifest->>'name',a.name) AS name,a.owner_id,u.creator_name,a.published,
+      `SELECT a.id,COALESCE(v.manifest->>'name',a.name) AS name,a.owner_id,u.creator_name,s.name AS studio_name,a.published,
          a.closure='closed' AS closed,a.availability,a.revision,
          COALESCE(a.published AND a.availability='allowed' AND a.closure<>'closed' AND ${RELEASED_VERSION_SQL},false) AS public
-       FROM apps a JOIN users u ON u.id=a.owner_id LEFT JOIN versions v ON v.id=a.current_version_id
+       FROM apps a LEFT JOIN users u ON u.id=a.owner_id LEFT JOIN versions v ON v.id=a.current_version_id
+       LEFT JOIN projects p ON p.id=a.studio_project_id LEFT JOIN studios s ON s.id=p.studio_id
        WHERE a.deleted_at IS NULL AND a.app_type='developer'
          AND ($1='' OR a.id::text=lower($1) OR strpos(lower(a.name),lower($1))>0
            OR strpos(lower(COALESCE(v.manifest->>'name','')),lower($1))>0)
@@ -84,6 +86,7 @@ export async function operatorGames(
       id: row.id,
       name: row.name,
       ownerId: row.owner_id,
+      ...(row.studio_name && {studioName:row.studio_name}),
       ownerCreatorName: row.creator_name,
       published: row.published,
       closed: row.closed,

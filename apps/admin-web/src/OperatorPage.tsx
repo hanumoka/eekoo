@@ -137,7 +137,7 @@ function GameStops({ revision, busy, run }: { revision: number; busy: boolean; r
                       <h3 id={`op-game-${game.id}`}>{game.name}</h3>
                       <span className={`game-state${game.availability === "stopped" ? " is-stopped" : ""}`}>{gameState(game)}</span>
                     </header>
-                    <p className="muted">제작자 {game.ownerCreatorName ?? "(이름 없음)"} · ID {game.id}</p>
+                    <p className="muted">{game.studioName ? `스튜디오 ${game.studioName}` : `제작자 ${game.ownerCreatorName ?? "(이름 없음)"}`} · ID {game.id}</p>
                     {game.stopReason && <p>중지 사유: <span className="preserve-lines">{game.stopReason}</span></p>}
                     {!game.closed && (
                       <form className="operator-action" aria-label={`${game.name} ${game.availability === "stopped" ? "중지 해제" : "중지"}`}

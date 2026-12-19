@@ -72,7 +72,7 @@ export function AppRunner({
           "status" in e &&
           [401, 403, 404, 410].includes(Number(e.status))
         )
-          closeRef.current("앱 실행 권한이 종료되어 앱을 닫았습니다.");
+          closeRef.current(session.isPreview ? "시험 실행 권한이 끝나 게임을 닫았습니다." : "앱 실행 권한이 종료되어 앱을 닫았습니다.");
         else setOffline(true);
       } finally {
         checkRunning = false;
@@ -81,7 +81,7 @@ export function AppRunner({
     checkRef.current = check;
     const timer = setInterval(() => {
       void check();
-    }, 5000);
+    }, session.isPreview ? 1000 : 5000);
     const onVisibility = (): void => {
       if (!document.hidden) void check();
     };

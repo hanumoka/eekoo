@@ -197,6 +197,7 @@ export interface UserView {
  * deletes every game of the member, public or not; the count is sent back on confirmation.
  */
 export interface WithdrawalPreview {
+  studioGamesToKeep?: number;
   gamesToDelete: number;
   /** Omitted for members who do not belong to any studio. */
   studios?: StudioWithdrawal[];
@@ -296,6 +297,9 @@ export interface PublicGameSummary {
 }
 /** Public game page. Unavailable games answer 404 GAME_UNAVAILABLE without any game data (DEC-0254). */
 export interface PublicGameView extends PublicGameSummary {
+  studioEnded?: boolean;
+  original?: {id: string; name: string};
+  studioGames?: {id: string; name: string}[];
   projectId?: string;
   description: string;
   /** Screenshot URLs in upload order (DEC-0268 1-3). Same rule as `coverUrl`. */
@@ -368,7 +372,8 @@ export interface OperatorHistoryEntry {
 export interface OperatorGameView {
   id: string;
   name: string;
-  ownerId: string;
+  ownerId: string | null;
+  studioName?: string;
   ownerCreatorName: string | null;
   published: boolean;
   closed: boolean;

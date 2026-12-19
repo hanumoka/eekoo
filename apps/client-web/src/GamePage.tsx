@@ -70,7 +70,10 @@ export function GamePage({
             </button>
           )}
         </div>
-        {game.projectId && <Link className="button" to={paths.publication(game.projectId, "intro")}>
+        {game.original && <p>개인 원작 <Link to={paths.game(game.original.id)}>{game.original.name}</Link></p>}
+        {game.studioGames?.map(team => <p key={team.id}>이어 만든 팀 게임 <Link to={paths.game(team.id)}>{team.name}</Link></p>)}
+        {game.studioEnded && <p>제작 팀이 활동을 마쳐 의견을 보낼 수 없습니다.</p>}
+        {game.projectId && !game.studioEnded && <Link className="button" to={paths.publication(game.projectId, "intro")}>
           프로젝트에서 의견 보내기</Link>}
         {!user && <p className="muted">소개는 로그인 없이 볼 수 있습니다. 플레이하려면 로그인해 주세요.</p>}
         {blocked && <p className="error-text">지금 계정 상태로는 플레이할 수 없습니다. 내 계정에서 확인해 주세요.</p>}

@@ -241,7 +241,14 @@ export interface MyProjects {
   userId: string; projects: ProjectSummary[]; sentApplications: SentApplication[]; joinRequests: MyJoinRequest[];
 }
 export type ProjectPage = z.infer<typeof projectPageSchema>;
+export interface TeamGame {
+  game: {id: string; name: string} | null;
+  canPublish: boolean;
+  candidates?: {id: string; name: string | null; publisher: boolean}[];
+  original?: {id: string; name: string};
+}
 export interface ProjectDetail extends ProjectSummary {
+  teamGame?: TeamGame;
   transfer?: { id: string; studio: string };
   admission?: ProjectAdmission;
   userId: string;
