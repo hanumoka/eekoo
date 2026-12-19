@@ -48,6 +48,8 @@ async function main() {
     const win = page.locator('[data-kind="app"]').filter({has:page.locator('iframe[title="' + app.name + '"]')});
     await win.locator('iframe').waitFor();
     await win.frameLocator('iframe').getByRole('heading',{name:app.name,exact:true}).waitFor();
+    const frame=await (await win.locator('iframe').elementHandle()).contentFrame();
+    await frame.waitForFunction(()=>typeof window.documentMarker==='string' && Boolean(window.sdkReady));
     return win;
   }
   try {
@@ -213,4 +215,7 @@ async function main() {
     console.info('Desktop artifacts: ' + output);
   }
 }
-main().catch(error=>{console.error(error.message);process.exitCode=1;});
+main().catch(error=>{
+  console.info('바탕화면 시험 실패 위치',error.name,error.stack?.match(/desktop\.mjs:\d+:\d+/)?.[0]);
+  console.error(error.message);process.exitCode=1;
+});

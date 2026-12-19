@@ -10,6 +10,7 @@ import type { Config } from "../src/config.js";
 import type { Client } from "./trial-client.js";
 import { rightsHarness } from "./rights.js";
 import { checkCredits } from "./game-credits.js";
+import type { CreditRoster, MyPortfolio, PortfolioView } from "@zm/platform-contracts";
 
 export async function checkStudioGames(databaseUrl:string,files:string,admin:Client,publisher:Client,external:Client,guest:Client) {
   const db=new Database(databaseUrl);
@@ -161,12 +162,34 @@ export async function checkStudioGames(databaseUrl:string,files:string,admin:Cli
     await credits.deleted();
     assert.equal((await guest.call("/games/"+game.id)).status,404);
     assert.equal((await detail()).teamGame!.game,null);
+    await admin.ok("/me/profile","PUT",{profileName:"제작팀장"});
+    await external.ok("/me/profile","PUT",{profileName:"별빛"});
+    await admin.ok(path+"/join","POST",{});
+    await external.ok(path+"/join","POST",{via:"intro"});
     const last=await admin.ok<{id:string}>(register,"POST",info);
     const final=await upload(admin,last.id,title,"팀의 마지막 버전");
     const manage=register+"/"+last.id;
     await admin.ok(manage+"/releases","POST",{versionId:final,revision:await revision(last.id),distributionConfirmed:true});
     const testing=await admin.ok<AppSessionView>("/preview-sessions","POST",{versionId:final,confirmed:true});
     const publicPage=()=>guest.ok<PublicGameView>("/games/"+last.id);
+    const roster=manage+"/versions/"+final+"/credits";
+    const periods=(await admin.ok<CreditRoster>(roster)).periods;
+    for(const name of ["별빛","제작팀장"]) {
+      const period=periods.find(p=>p.name===name)!;
+      await admin.ok(roster,"POST",{period:period.id,workedOn:period.until,newWorkConfirmed:true,
+        retained:"게임 기획",work:name==="별빛"?"배경 구성":"내부 제작 기록"});
+    }
+    const mine=()=>external.ok<MyPortfolio>("/me/portfolio");
+    const self=(await mine()).games![0]!;
+    const choice="/me/portfolio/games/"+self.id;
+    await external.ok(choice,"PUT",{action:"accept",revision:self.revision,name:"달",work:self.work});
+    await external.ok(choice,"PUT",{action:"profile",selected:true,revision:(await mine()).games![0]!.revision});
+    const link="/portfolios/"+(await mine()).shareId;
+    const visible=async()=>{
+      assert.deepEqual((await publicPage()).credits,[{name:"달",work:"배경 구성"}]);
+      assert.deepEqual((await guest.ok<PortfolioView>(link)).games,[{game:title,version:"1",work:"배경 구성"}]);
+    };
+    await visible();
     const posted={revision:1,gameId:last.id,message:"새 배경이 좋습니다",requestId:randomUUID()};
     await external.ok(path+"/feedback","POST",posted);
     const current=await admin.ok<{studios:StudioView[]}>("/me/studios");
@@ -179,6 +202,11 @@ export async function checkStudioGames(databaseUrl:string,files:string,admin:Cli
     assert.equal((await admin.call(path+"/feedback")).status,404);
     assert.equal((await external.call(path+"/feedback","POST",{...posted,requestId:randomUUID()})).status,409);
     assert.equal((await publicPage()).studioEnded,true);
+    await visible();
+    assert.equal((await admin.call(manage+"/releases","POST",{versionId:final,revision:await revision(last.id),distributionConfirmed:true})).status,403);
+    await external.ok(choice,"PUT",{action:"hide",revision:(await mine()).games![0]!.revision});
+    assert.deepEqual((await publicPage()).credits??[],[]);
+    assert.deepEqual((await guest.ok<PortfolioView>(link)).games??[],[]);
     await pending.act("insufficient",pending.ready);
     const after=await disputes.open(last.id,final);
     await after.act("ask",after.ask,409);

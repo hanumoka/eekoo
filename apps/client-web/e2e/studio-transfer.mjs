@@ -20,8 +20,24 @@ export async function continueAsStudio({maker, member, project, detail, task, bu
   await maker.getByLabel('결과물 이름').fill('숲길 지도');
   await maker.getByLabel('결과물 설명').fill('산책로와 나무 위치를 표시했습니다.');
   await button(maker,'결과물 저장').click();
-  await button(maker,'결과물 공개').click();
-  await button(maker,'결과물 숨기기').waitFor();
+  const result=p=>p.getByRole('article',{name:'숲길 지도',exact:true});
+  await result(maker).waitFor();
+  await button(maker,'작업 맡기기').click();
+  const route='지도에 북쪽 길 연결';
+  await maker.getByLabel('작업 이름').fill(route);
+  const owner=(await (await maker.request.get(detail)).json()).work.members.find(m=>m.self).id;
+  await maker.getByRole('combobox',{name:'담당자',exact:true}).selectOption(owner);
+  await button(maker,'작업 등록').click();
+  await maker.getByRole('heading',{name:route}).waitFor();
+  await button(maker,'완료').click();
+  await maker.getByRole('button',{name:'완료',exact:true,pressed:true}).waitFor();
+  await maker.goto(project);
+  const firstWork='북쪽 산책로를 연결했습니다.';
+  await button(result(maker),'내가 한 일 기록').click();
+  await result(maker).getByLabel('완료한 작업 연결').selectOption({label:route});
+  await result(maker).getByLabel('내가 한 일',{exact:true}).fill(firstWork);
+  await button(maker,'기여 저장').click();
+  await result(maker).getByText(firstWork).waitFor();
   await member.goto(project);
   await button(member,'내가 한 일 기록').click();
   await member.getByLabel('완료한 작업 연결').selectOption({index:1});
@@ -29,6 +45,16 @@ export async function continueAsStudio({maker, member, project, detail, task, bu
   await member.getByRole('textbox',{name:'내가 한 일',exact:true}).fill(work);
   await button(member,'기여 저장').click();
   await member.getByText(work).waitFor();
+
+  await result(member).getByText(firstWork).waitFor();
+  await maker.reload();
+  await result(maker).getByText(work).waitFor();
+  await capture(maker,result(maker),'two-contributors');
+  await member.goto(intro);
+  await member.getByRole('heading',{name:'산책길 지도',exact:true}).waitFor();
+  assert.equal(await member.getByText('숲길 지도',{exact:true}).count(),0);
+  await button(maker,'결과물 공개').click();
+  await button(maker,'결과물 숨기기').waitFor();
 
   const team='숲길을 만드는 사람들 '+crypto.randomUUID().slice(0,6);
   const row=member.locator('.studio-list > li').filter({hasText:team});
@@ -57,7 +83,7 @@ export async function continueAsStudio({maker, member, project, detail, task, bu
   assert.equal(await panel.count(),0);
   await member.goto(project);
   await member.getByText(work).waitFor();
-  assert.equal(await link(member,'연결한 작업').getAttribute('href'),task);
+  assert.ok((await link(member,'연결한 작업').evaluateAll(els=>els.map(el=>el.getAttribute('href')))).includes(task));
   await button(member,'작업 맡기기').click();
   await member.getByLabel('작업 이름').fill('동쪽 산책로 추가');
   const id=(await (await member.request.get(detail)).json()).work.members.find(m=>m.self).id;
@@ -75,6 +101,10 @@ export async function continueAsStudio({maker, member, project, detail, task, bu
   for (const page of [maker,member]) {
     assert.equal((await page.request.get('/v1/me')).status(),200);
     assert.equal((await page.request.get(detail)).status(),404);
+    await page.goto('/my/activity');
+    await page.getByRole('heading',{name:'내 활동',exact:true}).waitFor();
+    assert.equal(await page.locator('a[href="'+task+'"]').count(),0);
+    assert.equal((await page.request.get('/v1'+task.replace('/my/','/me/'))).status(),404);
     await page.goto(intro);
     await page.getByText(/팀 활동 종료/).first().waitFor();
     await page.getByRole('heading',{name:'숲길 지도',exact:true}).waitFor();

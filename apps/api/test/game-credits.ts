@@ -84,9 +84,17 @@ export async function checkCredits(admin:Client, publisher:Client, external:Clie
     },
     async stopped() {
       assert.deepEqual(await shared(),[]);
+      assert.deepEqual(await profile(),[]);
+      const listed=await guest.ok<{id:string}[]>("/games?q="+encodeURIComponent("별의 정원"));
+      assert.ok(!listed.some(g=>app.endsWith(g.id)));
+      assert.equal((await guest.call(app.replace("/developer/apps/","/games/"))).status,404);
       assert.equal((await record(external)).selected,true);
     },
-    async resumed() { assert.equal((await shared()).length,1); },
+    async resumed() {
+      assert.equal((await shared()).length,1);
+      assert.deepEqual(await shared(),await profile());
+      assert.ok((await guest.ok<{id:string}[]>("/games?q="+encodeURIComponent("별의 정원"))).some(g=>app.endsWith(g.id)));
+    },
     async withdrawn(v2:string) {
       const after=await list();
       assert.deepEqual(after.records.find(r=>r.work==="배경 그리기"),{work:"배경 그리기"});

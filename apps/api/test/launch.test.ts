@@ -11,6 +11,7 @@ import type { MyActivity, MyStudios, StudioView, StudioPeople, ProjectDetail, Pr
 import { secret } from "../src/common.js";
 import { Client } from "./trial-client.js";
 import { checkStudioGames } from "./studio-games.js";
+import { collaborate } from "./non-game.js";
 import type { PortfolioView, ProjectPublication } from "@zm/platform-contracts";
 
 test("첫 출시 · 스튜디오와 프로젝트의 참여 권한", {timeout: 180000}, async t => {
@@ -260,5 +261,8 @@ test("첫 출시 · 스튜디오와 프로젝트의 참여 권한", {timeout: 18
   });
   await t.test("팀 게임 등록, 공개, 시험 권한, 종료와 개인 원작의 분리",async()=>{
     await checkStudioGames(url.href,files,owner,inside,outside,client());
+  });
+  await t.test("개인·팀의 웹 서비스와 도구에서 각자 기여를 선택하고 참여 종료·해산 후 접근을 제한한다",async()=>{
+    await collaborate(owner,outside,client());
   });
 });
