@@ -8,6 +8,7 @@ import { Database } from "../src/db.js";
 import { workOnce } from "../src/worker.js";
 import type { Config } from "../src/config.js";
 import type { Client } from "./trial-client.js";
+import { checkCredits } from "./game-credits.js";
 
 export async function checkStudioGames(databaseUrl:string,files:string,admin:Client,publisher:Client,external:Client,guest:Client) {
   const db=new Database(databaseUrl);
@@ -65,6 +66,7 @@ export async function checkStudioGames(databaseUrl:string,files:string,admin:Cli
     assert.equal((await external.call(app+"/versions")).status,403);
     assert.equal((await guest.call("/games/"+game.id)).status,404);
     const version=await upload(publisher,game.id,title,"첫 버전");
+    const credits=await checkCredits(admin,publisher,external,guest,app,path,version);
     const preview=(who:Client)=>who.ok<AppSessionView>("/preview-sessions","POST",{versionId:version,confirmed:true});
     assert.equal((await external.call("/preview-sessions","POST",{versionId:version,confirmed:true})).status,404);
     const running=await preview(publisher), manager=await preview(admin);
@@ -95,6 +97,7 @@ export async function checkStudioGames(databaseUrl:string,files:string,admin:Cli
     const view=()=>guest.ok<PublicGameView>("/games/"+game.id);
     const page=await view();
     assert.equal(page.name,"달빛 정원");
+    await credits.firstRelease();
     assert.equal(page.version,"1");
     assert.equal(page.creatorName,team.name);
     assert.equal(page.projectId,project.id);
@@ -107,6 +110,7 @@ export async function checkStudioGames(databaseUrl:string,files:string,admin:Cli
     assert.equal((await release(publisher,v2,false)).status,400);
     assert.equal((await view()).version,"1");
     assert.equal((await release(publisher,v2)).status,200);
+    await credits.secondRelease();
     assert.equal((await view()).name,"별의 정원");
     const notes=(id:string)=>app+"/versions/"+id+"/notes";
     assert.deepEqual(await admin.ok(notes(version),"PUT",{notes:"첫 설명",revision:0}),{currentVersion:"2"});
@@ -117,16 +121,19 @@ export async function checkStudioGames(databaseUrl:string,files:string,admin:Cli
     const stop=async(who:Client,published:boolean,confirm=false)=>who.call(app+"/publication","PUT",
       {published,revision:await revision(game.id),...(confirm?{distributionConfirmed:true}:{})});
     assert.equal((await stop(admin,false)).status,200);
+    await credits.stopped();
     assert.equal((await stop(publisher,true)).status,400);
     assert.equal((await guest.call("/games/"+game.id)).status,404);
     assert.equal((await stop(publisher,true,true)).status,200);
     const operator=async(status:string)=>admin.ok("/operator/apps/"+game.id+"/availability","PUT",
       {status,reason:"운영 시험",revision:await revision(game.id)});
     await operator("stopped");
+    await credits.stopped();
     assert.equal((await publisher.call("/preview-sessions","POST",{versionId:v2,confirmed:true})).status,409);
     assert.equal((await stop(publisher,true,true)).status,409);
     assert.equal((await guest.call("/games/"+game.id)).status,404);
     await operator("allowed");
+    await credits.resumed();
     assert.equal((await view()).version,"2");
     const remove=async(who:Client)=>who.call(app,"DELETE",{confirmed:true,revision:await revision(game.id)});
     assert.equal((await remove(publisher)).status,403);
@@ -144,8 +151,10 @@ export async function checkStudioGames(databaseUrl:string,files:string,admin:Cli
     await publisher.ok("/me/withdrawal","POST",{confirmed:true,receiptId:receipt.receiptId,...account});
     assert.equal((await guest.call("/games/"+original.id)).status,404);
     assert.equal((await view()).original,undefined);
+    await credits.withdrawn(v2);
     assert.equal((await view()).version,"2");
     assert.equal((await remove(admin)).status,200);
+    await credits.deleted();
     assert.equal((await guest.call("/games/"+game.id)).status,404);
     assert.equal((await detail()).teamGame!.game,null);
     const last=await admin.ok<{id:string}>(register,"POST",info);

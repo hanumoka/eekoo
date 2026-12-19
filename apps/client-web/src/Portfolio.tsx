@@ -5,6 +5,7 @@ import type { MyPortfolio, PortfolioView, UserView } from "@zm/platform-contract
 import { currentPath, Link, paths, type Route } from "@zm/ui/router";
 import type { RunAction } from "@zm/ui/types";
 import { icons, kinds } from "./project-kinds";
+import { CreditChoice } from "./GameCredits";
 import "./Portfolio.css";
 
 type Controls = { busy: boolean; run: RunAction };
@@ -65,7 +66,7 @@ export function Portfolio({ route, user, ready, revision, ...controls }: Control
 }
 
 function MyWork({ data, name, busy, run }: Controls & { data: MyPortfolio; name: string | null | undefined }) {
-  const visible = data.contributions.filter(item => item.selected && item.available).length;
+  const visible = [...data.contributions,...(data.games??[])].filter(item => item.selected && item.available).length;
   const share = data.shareId;
   const [copy, setCopy] = useState("");
   return <section className="pr pf">
@@ -76,8 +77,9 @@ function MyWork({ data, name, busy, run }: Controls & { data: MyPortfolio; name:
     <div className="pf-grid">
       <section aria-label="기여 선택">
         <h2>프로필에 표시 중 <span>{visible}</span></h2>
-        <p>프로젝트와 결과물이 모두 공개된 기여만 고를 수 있어요.</p>
-        {!data.contributions.length && <div className="pr-empty">
+        <p>프로젝트 소개와 결과물이 공개되면 선택한 기여가 표시돼요.</p>
+        {data.games?.map(c=><CreditChoice key={c.id+":"+c.revision} item={c} busy={busy} run={run}/>)}
+        {!data.contributions.length && !data.games?.length && <div className="pr-empty">
           <IconBriefcase size={36} aria-hidden="true" />
           <h2>아직 기록한 기여가 없어요</h2>
           <p>웹 서비스나 개발 도구의 결과물에 내가 한 일을 남겨 보세요.</p>
@@ -133,9 +135,13 @@ function Visitor({ view }: { view: PortfolioView }) {
   return <section className="pr pf pf-view">
     <header><span className="pf-label"><IconBriefcase size={19} aria-hidden="true" />포트폴리오</span>
       <h1>{view.name ? view.name : "프로젝트 기여"}</h1>
-      <p>프로젝트 {groups.size}개 · 공개한 기여 {view.items.length}건</p>
+      <p>{view.games?.length ? "팀 게임 기여 "+view.games.length+"건" : "프로젝트 "+groups.size+"개"} · 공개한 기여 {view.items.length+(view.games?.length??0)}건</p>
     </header>
-    {!groups.size && <p className="pr-empty">현재 표시할 기여가 없습니다.</p>}
+    {view.games?.map((c,i)=><article key={i} className="pf-project">
+      <div className="pf-label">팀 게임 · 버전 {c.version}</div>
+      <h2>{c.game}</h2><div className="pf-work">{c.work}</div>
+    </article>)}
+    {!groups.size && !view.games?.length && <p className="pr-empty">현재 표시할 기여가 없습니다.</p>}
     {[...groups].map(([id, rows]) => {
       const first = rows[0]!;
       const Icon = icons[first.kind];

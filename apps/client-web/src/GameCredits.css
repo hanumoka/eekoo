@@ -1,0 +1,15 @@
+.gc-list, .gc-choice { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; line-height: 1.6; }
+.gc-list { margin-top: 12px; border-top: 1px solid var(--z-edge); padding-top: 4px; }
+.gc-list summary { cursor: pointer; color: var(--z-accent); padding: 12px 0; font-weight: 650; }
+.gc-list p, .gc-form small { color: var(--z-dim); }
+.gc-line { border-bottom: 1px solid var(--z-edge); }
+.gc-line summary { color: var(--z-text); }
+.gc-line summary span { color: var(--z-accent); margin-left: 8px; }
+.gc-form { margin: 12px 0; display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; padding: 18px; background: var(--z-header); border-radius: var(--z-radius); }
+.gc-form label { display: grid; gap: 6px; min-width: 0; }
+.gc-form input:not([type=checkbox]), .gc-form select { width: 100%; min-width: 0; min-height: 44px; background: var(--z-panel); color: var(--z-text); font: inherit; padding: 8px 12px; border: 1px solid var(--z-dim); border-radius: var(--z-radius); }
+.gc-form label.gc-check { grid-template-columns: auto 1fr; align-items: baseline; }
+.gc-form .gc-check input { width: 17px; height: 17px; accent-color: var(--z-accent); }
+.gc-form button { min-height: 44px; justify-self: start; white-space: normal; }
+.gc-list :focus-visible { outline: 2px solid var(--z-accent); outline-offset: 2px; }
+@media (max-width: 560px) { .gc-form { padding: 12px; } }

@@ -297,6 +297,7 @@ export interface PublicGameSummary {
 }
 /** Public game page. Unavailable games answer 404 GAME_UNAVAILABLE without any game data (DEC-0254). */
 export interface PublicGameView extends PublicGameSummary {
+  credits?: {name:string;work:string}[];
   studioEnded?: boolean;
   original?: {id: string; name: string};
   studioGames?: {id: string; name: string}[];

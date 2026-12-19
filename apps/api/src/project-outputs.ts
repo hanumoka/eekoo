@@ -4,6 +4,7 @@ import { contributionSchema, createOutputSchema, type MyContribution, type MyPor
   type PortfolioItem, type PortfolioView, type ProjectOutput, type ProjectSummary } from "@zm/platform-contracts";
 import { ensure, idSchema } from "./common.js";
 import { one } from "./db.js";
+import { chooseCredit, myGameCredits, profileGames } from "./game-credits.js";
 
 const version = z.number().int().nonnegative();
 const conflict = "다른 화면에서 바뀌었습니다. 최신 내용을 확인해 주세요.";
@@ -94,7 +95,8 @@ export async function portfolioView(db: PoolClient, key: string, shared: boolean
   ensure(profile, 404, "PORTFOLIO_NOT_FOUND", "지금 열 수 없는 포트폴리오입니다.");
   const items = (await db.query<PortfolioItem>(`SELECT ${fields} ${source}
     WHERE c.user_id=$1 AND c.selected AND ${available} ORDER BY c.created_at DESC,c.id`, [profile.id])).rows;
-  return { name: profile.name, items };
+  const games=await profileGames(db,profile.id);
+  return { name: profile.name, items, ...(games.length?{games}:{}) };
 }
 
 export async function myPortfolio(db: PoolClient, userId: string, method: string, route: string[], body: unknown) {
@@ -104,8 +106,11 @@ export async function myPortfolio(db: PoolClient, userId: string, method: string
     ensure(profile, 404, "PROFILE_NOT_FOUND");
     const { rows } = await db.query<MyContribution>(`SELECT ${fields},c.id,c.selected,c.revision,${available} AS available
       ${source} WHERE c.user_id=$1 ORDER BY c.created_at DESC,c.id`, [userId]);
-    return { ...profile, contributions: rows } satisfies MyPortfolio;
+    const games=await myGameCredits(db,userId);
+    return { ...profile, contributions: rows, ...(games.length?{games}:{}) } satisfies MyPortfolio;
   }
+  if (method==="PUT" && route[0]==="games" && route.length===2)
+    return chooseCredit(db,userId,idSchema.parse(route[1]),body);
   if (method === "PUT" && route.length === 1 && route[0] === "sharing") {
     const { enabled, revision } = z.object({ enabled: z.boolean(), revision: version }).strict().parse(body);
     const result = await one(db, `UPDATE users SET portfolio_share_id=CASE WHEN $2

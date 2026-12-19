@@ -111,11 +111,28 @@ export interface PortfolioItem {
 export interface MyContribution extends PortfolioItem {
   id: string; selected: boolean; revision: number; available: boolean;
 }
+// Fixed task descriptions contain no account identifiers or free-form names after withdrawal.
+export const creditTasks = [
+  "게임 기획","레벨 설계","시나리오 작성","게임 프로그래밍","서버 개발","화면 개발","도구 제작",
+  "배경 그리기","캐릭터 그리기","배경·캐릭터 그리기","화면 디자인","모델링","애니메이션 제작",
+  "음악 작곡","효과음 제작","녹음","번역","시험·오류 확인","프로젝트 관리","자료 제작","기타 제작 지원",
+] as const;
+export type CreditTask=typeof creditTasks[number];
+export interface CreditRoster {
+  periods: {id:string; name:string|null; withdrawn:boolean; from:string; until:string}[];
+  records: ({work:string} | {id:string; name:string|null; work:string; retained:CreditTask; revision:number})[];
+}
+export interface GameContribution {game:string;version:string;work:string}
+export interface MyGameContribution extends GameContribution {
+  id:string; name:string; choice:"pending"|"accepted"|"hidden"; revision:number;
+  selected:boolean; released:boolean; available:boolean;
+}
 export interface MyPortfolio {
+  games?: MyGameContribution[];
   userId: string; memberId: string; shareId: string | null; revision: number;
   contributions: MyContribution[];
 }
-export interface PortfolioView { name: string | null; items: PortfolioItem[] }
+export interface PortfolioView { name: string | null; items: PortfolioItem[]; games?: GameContribution[] }
 
 export const createNewsSchema = z.object({
   requestId: z.string().uuid(),

@@ -342,8 +342,12 @@ export async function publicGame(
   const related = (await db.query<{id:string;name:string}>(`
     SELECT a.id,v.manifest->>'name' AS name FROM apps a JOIN versions v ON v.id=a.current_version_id
     WHERE (a.id=$2 OR a.original_game_id=$1) AND ${PUBLIC_GAME_SQL} ORDER BY a.name,a.id`,[row.id,row.original_game_id])).rows;
+  const credits=(await db.query<{name:string;work:string}>(`SELECT c.display_name AS name,c.work FROM apps a
+    JOIN game_credits c ON c.version_id=a.current_version_id JOIN users u ON u.id=c.user_id
+    WHERE a.id=$1 AND c.choice='accepted' AND u.status='active' ORDER BY c.display_name,c.id`,[row.id])).rows;
   return {
     ...publicSummary(row),
+    ...(credits.length && {credits}),
     ...(row.studio_ended && { studioEnded:true }),
     ...(related.length ? row.original_game_id ? {original:related[0]!} : {studioGames:related} : {}),
     ...(project && { projectId: project.id }),

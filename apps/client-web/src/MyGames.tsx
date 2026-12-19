@@ -6,6 +6,7 @@ import { Empty, Field, Status } from "@zm/ui/components";
 import { Link, currentPath, paths } from "@zm/ui/router";
 import type { AppVersion, ManagedApp, RunAction } from "@zm/ui/types";
 import { VersionPreview } from "./VersionPreview";
+import { CreditList } from "./GameCredits";
 import { StudioRelease, VersionNotes } from "./StudioRelease";
 import { GamePageImages } from "./GamePageImages";
 import { GAME_TEXT_MAX } from "@zm/platform-contracts";
@@ -284,6 +285,8 @@ function MyGame({
                     </button>
                   )}
                 </div>
+                {canManage && game.studioProjectId && !game.closed &&
+                  <CreditList url={`/developer/apps/${game.id}/versions/${version.id}/credits`} busy={busy} run={run}/>}
               </li>
             );
           })}

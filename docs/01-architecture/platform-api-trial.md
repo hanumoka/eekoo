@@ -119,6 +119,9 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | PUT /developer/apps/:id/version-uploads/:uploadId | application/zip 원문(스트리밍) → 버전 객체. 맨 위 `index.html`만 필수이며 `manifest.json`은 읽지 않는다. 버전 번호는 서버가 1, 2, 3… 순서로 붙인다. X-CSRF-Token 필수 |
 | POST /developer/apps/:id/versions | 410 `UPLOAD_FLOW_CHANGED`. 위 두 단계를 쓴다 |
 | GET /developer/apps/:id/versions | 버전 목록. 팀의 시험 참여자에게는 확인자 계정과 검수 사유를 주지 않는다. |
+| GET, POST /developer/apps/:id/versions/:versionId/credits | 관리자와 현재 공개 담당자가 해당 버전 업로드 전 참여 이력을 조회하고 `{period,workedOn,work,retained,newWorkConfirmed:true}`로 내부 명단에 등록한다. 시험판은 한국 시간 날짜로 참여 기간을 대조한다. 탈퇴한 계정은 정해진 작업 분류만 기록한다. |
+| PUT /developer/apps/:id/versions/:versionId/credits/:creditId | `{revision,work,retained,newWorkConfirmed:true}`로 맡은 일을 바꾸면 이름 공개에 다시 동의해야 한다. |
+| PUT /me/portfolio/games/:creditId | 본인이 `revision`과 함께 `action`을 지정한다. `accept`는 이름과 작업 설명을 함께 확인한다. `hide`는 이름과 맡은 일을 숨기고 프로필 표시도 해제한다. `profile`은 공개한 적 있는 버전에 한해 표시를 선택한다. 방문자는 공개 조건을 충족한 게임의 현재 이름, 작업한 버전, 맡은 일만 본다. |
 | PUT /developer/apps/:id/versions/:versionId/notes | `{notes,revision}`으로 해당 버전의 업데이트 내용만 바꾼다. 저장 결과의 `currentVersion`으로 현재 공개 중인 버전도 확인한다. |
 | PUT /me/projects/:id/publisher | 관리자가 프로젝트 참여자 번호와 지정 여부 `{id,enabled}`를 보낸다. 소속과 참여 중 하나라도 끝나면 담당자 지정도 끝난다. |
 | GET /developer/game-version-review | `{enabled,updatedAt}`. 로그인 회원이 현재 검수 설정을 확인한다 |

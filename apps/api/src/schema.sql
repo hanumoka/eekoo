@@ -649,3 +649,44 @@ CREATE OR REPLACE TRIGGER preview_membership AFTER DELETE OR UPDATE OF role ON s
   FOR EACH ROW EXECUTE FUNCTION end_lost_studio_previews();
 CREATE OR REPLACE TRIGGER preview_participation AFTER DELETE ON project_participants
   FOR EACH ROW EXECUTE FUNCTION end_lost_studio_previews();
+
+-- A historical period is evidence of participation only. It never grants access.
+CREATE TABLE IF NOT EXISTS project_work_periods (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  participation uuid UNIQUE,
+  user_id uuid REFERENCES users(id),
+  project_id uuid NOT NULL REFERENCES projects(id),
+  joined_at timestamptz NOT NULL DEFAULT now(),
+  left_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS periods_by_project ON project_work_periods(project_id, user_id);
+-- No invented start date for participants who predate this migration.
+INSERT INTO project_work_periods(participation,user_id,project_id)
+  SELECT id,user_id,project_id FROM project_participants ON CONFLICT DO NOTHING;
+CREATE OR REPLACE FUNCTION record_work_period() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP='INSERT' THEN
+    INSERT INTO project_work_periods(participation,user_id,project_id) VALUES(NEW.id,NEW.user_id,NEW.project_id);
+  ELSE
+    UPDATE project_work_periods SET left_at=now(), participation=NULL WHERE participation=OLD.id;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER work_period AFTER INSERT OR DELETE ON project_participants
+  FOR EACH ROW EXECUTE FUNCTION record_work_period();
+CREATE TABLE IF NOT EXISTS game_credits (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  version_id uuid NOT NULL REFERENCES versions(id),
+  user_id uuid REFERENCES users(id),
+  work text NOT NULL CHECK(length(trim(work)) BETWEEN 1 AND 240),
+  retained_work text NOT NULL,
+  choice text NOT NULL DEFAULT 'pending' CHECK(choice IN ('pending','accepted','hidden')),
+  display_name text CHECK(length(trim(display_name)) BETWEEN 1 AND 40),
+  selected boolean NOT NULL DEFAULT false,
+  revision integer NOT NULL DEFAULT 0,
+  UNIQUE(version_id,user_id),
+  CHECK (choice<>'accepted' OR (user_id IS NOT NULL AND display_name IS NOT NULL)),
+  CHECK (NOT selected OR choice='accepted'),
+  CHECK (user_id IS NOT NULL OR (display_name IS NULL AND work=retained_work))
+);
+CREATE INDEX IF NOT EXISTS game_credits_by_member ON game_credits(user_id);

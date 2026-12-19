@@ -113,6 +113,10 @@ export function GamePage({
           <p className="preserve-lines">{game.controls}</p>
         </section>
       )}
+      {!!game.credits?.length && <section aria-labelledby="game-credits">
+        <h2 id="game-credits">함께 만든 사람 · 버전 {game.version}</h2>
+        {game.credits.map((c,i)=><p key={i}><strong>{c.name}</strong> · {c.work}</p>)}
+      </section>}
       {game.updateNotes && (
         <section className="game-update-notes" aria-labelledby="game-update-notes-title">
           <h2 id="game-update-notes-title">업데이트 내용 (버전 {game.version})</h2>

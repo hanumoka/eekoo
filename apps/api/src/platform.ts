@@ -34,6 +34,7 @@ import { EmailAuth, isEmailRoute } from "./email-auth.js";
 import { mailboxUrl } from "./mail.js";
 import { cloudRequest, clearCloud } from "./cloud.js";
 import { operatorGames, operatorMembers } from "./operator.js";
+import { teamCredits, anonymizeGameCredits } from "./game-credits.js";
 import { changeNotes, confirmDistribution, keptTeamGames, registerStudioGame, studioRole } from "./studio-games.js";
 import {
   createStudio, myStudios, renameStudio, studioEffects, withdrawalStudios, withdrawFromStudios,
@@ -1577,6 +1578,8 @@ export class Platform {
         }
       }
       const app = await owned(db, at(2), a);
+      if (segments[3]==="versions" && segments[5]==="credits")
+        return teamCredits(db,app,at(4),method,segments.slice(6),body);
       if (method === "PUT" && segments[3]==="versions" && segments[5]==="notes" && segments.length===6)
         return changeNotes(db,app,a.id,at(4),body);
       if (method === "GET" && segments[3] === "page" && segments.length === 4) {
@@ -2097,6 +2100,7 @@ export class Platform {
         "직접 공개한 팀 게임 수를 다시 확인해 주세요.");
       await withdrawFromStudios(db, a.id, data.studios);
       await withdrawFromProjects(db, a.id, data.personalProjects);
+      await anonymizeGameCredits(db,a.id);
       // DEC-0272 2-3: the withdrawal deletes every personal game regardless of publication status.
       const games = await withdrawalGames(db, a.id);
       ensure(
