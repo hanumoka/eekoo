@@ -19,7 +19,10 @@ const { createGameServer } = await import('../../../examples/keys-and-door/serve
 const origin = process.env.ZM_WEB_URL;
 assert.equal(origin, 'http://localhost:14600');
 assert.match(new URL(process.env.ZM_TEST_DATABASE_URL).pathname, /^\/zmwebui_[a-f0-9]{12}$/);
-const owner = await request.newContext({ baseURL: origin });
+const study=process.argv.includes('--study')||process.argv.includes('--rehearse');
+// Only this process uses the operator API. Both participant pages run against the static build.
+const owner = await request.newContext({ baseURL: study?'http://127.0.0.1:14610':origin });
+let second;
 let server, browser, step = '제작자 등록';
 const name = '열쇠와 문';
 const out = join(root, 'apps/client-web/e2e-out', 'coop-' + Date.now());
@@ -79,7 +82,8 @@ async function seed() {
 }
 
 async function open(width, height) {
-  const context = await browser.newContext({ baseURL: origin, viewport: { width, height } });
+  const client=second && width===390?second:browser;
+  const context = await client.newContext({ baseURL: origin, viewport: { width, height } });
   context.on('page', p => p.on('pageerror', () => errors.push('브라우저 오류')));
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
@@ -90,10 +94,17 @@ async function play(page, subject, gameId) {
   step = subject + ' 로그인';
   await button(page, '▶ 로그인하고 플레이').click();
   await page.getByRole('heading', { name: '로그인', exact: true }).waitFor();
-  await page.getByRole('combobox', { name: '시험 사용자', exact: true }).selectOption(subject);
-  await page.getByRole('combobox', { name: '모의 로그인 제공자', exact: true }).selectOption('google');
+  if(study) {
+    await page.getByRole('heading',{name:subject==='alice'?'참가자 A':'참가자 B'}).waitFor();
+    assert.equal(await page.locator('option[value=owner]').count(),0);
+    assert.equal(await page.locator('html').getAttribute('data-study-account'),subject);
+    await captureLogin(page,subject);
+  } else {
+    await page.getByRole('combobox', { name: '시험 사용자', exact: true }).selectOption(subject);
+    await page.getByRole('combobox', { name: '모의 로그인 제공자', exact: true }).selectOption('google');
+  }
   await page.getByRole('checkbox').check();
-  await page.getByRole('button', { name: '모의 로그인', exact: true }).click();
+  await page.getByRole('button', { name: study?'시험 계정으로 로그인':'모의 로그인', exact: true }).click();
   await button(page, '▶ 플레이').click();
   step = subject + ' 동의와 게임 인증';
   await page.getByText('http://127.0.0.1:4325', { exact: true }).waitFor();
@@ -102,6 +113,10 @@ async function play(page, subject, gameId) {
   await button(frame, '방 만들기').waitFor();
   assert.equal(new URL(page.url()).pathname.includes(gameId), true);
   return frame;
+}
+async function captureLogin(page,subject) {
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),page.viewportSize().width);
+  if(process.env.ZM_LAUNCH_SHOTS) await page.screenshot({path:join(process.env.ZM_LAUNCH_SHOTS,'study-'+subject+'.png')});
 }
 async function capture(page, label) {
   assert.equal(await page.locator('iframe').getAttribute('sandbox'), 'allow-scripts');
@@ -113,7 +128,16 @@ async function capture(page, label) {
 async function test({ appId, projectId, detail, feedback, stop }) {
   step = '비회원 검색';
   browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL ?? 'msedge', headless: true });
+  if(study) second=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL??'msedge',headless:true,
+    args:['--host-resolver-rules=MAP localhost:14600 127.0.0.1:14601']});
   const host = await open(1440, 900), guest = await open(390, 844);
+  if(study) {
+    for(const path of ['/dev-admin/','/admin/','/v1/operator/rights','/v1/rights','/v1/me/withdrawal','/@vite/client'])
+      assert.equal((await host.request.get(path)).status(),403);
+    for(const subject of ['bob','owner'])assert.equal((await host.request.post('/v1/test/login',{
+      headers:{Origin:origin},data:{subject,provider:'google',ageConfirmed:true}})).status(),403);
+    console.log('PASS 참가자 화면에서 운영·메일·개발 경로와 다른 계정의 로그인 제한');
+  }
   await host.goto('/');
   await host.getByRole('searchbox').fill('두 사람');
   // The project flow also publishes a namesake. Titles are not unique.
@@ -204,7 +228,11 @@ async function test({ appId, projectId, detail, feedback, stop }) {
 }
 try {
   const game = await seed();
-  if (process.argv.includes('--demo')) {
+  if (process.argv.includes('--study')) {
+    console.log('참가자 시험 준비 완료 · 두 기기 모두 탐색 첫 화면에서 시작합니다. '+origin+'/');
+    console.log('참가자 A는 이 컴퓨터, 참가자 B는 별도 기기의 비공개 연결을 사용합니다. 90분 후 자동 정리합니다.');
+    await sleep(90*60_000);
+  } else if (process.argv.includes('--demo')) {
     console.log('열쇠와 문 · 두 창에서 ' + origin + '/games/' + game.appId + ' 을 열고 각각 alice와 bob으로 로그인하세요.');
     await sleep(90 * 60_000);
   } else {
@@ -215,6 +243,7 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close();
+  await second?.close();
   await owner.dispose();
   server?.close();
 }

@@ -1,5 +1,7 @@
 # 독립 앱 플랫폼 로컬 시험
 
+실제 참가자와 확인하려면 [첫 출시 사용자 시험](first-release-study.md)을 따른다. `pnpm study:check`로 참가자용 빌드를 사전 점검한다. `pnpm study:start`는 별도 DB에 협동 퍼즐을 준비한다. [관찰 기록 양식](study-record.md)은 시험 시작 전에 복사한다.
+
 ## 회원 프로필과 Admin 웹을 함께 확인하기
 
 로컬 실행에는 Node.js 24, pnpm과 Docker가 필요하다. 아래 [실행](#실행) 절의 1~3단계로 서버를 시작한다. 커뮤니티 웹과 Admin 웹은 각각 React 19·TypeScript·Vite 7로 빌드하며, 같은 NestJS 11·Express 5 API와 PostgreSQL 17을 사용한다.

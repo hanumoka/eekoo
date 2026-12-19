@@ -27,10 +27,11 @@ export function CommunityLayout({
   const news = route.name === "news";
   const games = route.name === "my-games" || route.name === "new-game" || route.name === "new-version";
   const portfolio = route.name === "my-portfolio" || route.name === "portfolio" || route.name === "member";
+  const studying=typeof document!=="undefined" && document.documentElement.dataset.studyAccount;
   return (
     <div className={projects || activity || news || portfolio || route.name === "publication" ? "community is-profile is-projects"
       : games ? "community is-profile is-games"
-      : browsing ? "community is-profile is-browsing" : route.name === "profile" ? "community is-profile" : "community"}>
+      : browsing ? "community is-profile is-browsing" : route.name === "profile" || studying ? "community is-profile" : "community"}>
       <a className="skip-link" href="#community-main">본문으로 건너뛰기</a>
       <header className="community-header">
         <Link to={paths.list()} className="community-logo"><img src={import.meta.env.BASE_URL + "showcase/mark.png"} alt="" />Eekoo</Link>
@@ -39,7 +40,7 @@ export function CommunityLayout({
           {user && <Link to={paths.news()} ariaCurrent={news}>구독 소식</Link>}
         </nav>
         <div className="community-account">
-          <Link to={paths.preview()}><span className="preview-prefix">새 화면 </span>미리보기</Link>
+          {!studying && <Link to={paths.preview()}><span className="preview-prefix">새 화면 </span>미리보기</Link>}
           {busy && <span role="status" className="muted">처리 중…</span>}
           {!ready ? null : user ? (
             <>
@@ -59,7 +60,7 @@ export function CommunityLayout({
       <main id="community-main" className="community-main" tabIndex={-1}>
         {notifications}
         {children}
-        {(route.name==="list" || route.name==="game") && <footer className="rights-footer">
+        {!studying && (route.name==="list" || route.name==="game") && <footer className="rights-footer">
           <Link to={paths.rights(route.name==="game"?route.id:undefined)}>게임 배포 권한 이의 제기</Link>
         </footer>}
       </main>

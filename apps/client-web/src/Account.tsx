@@ -169,7 +169,9 @@ export function Account({
   onWithdraw,
   mailboxUrl,
 }: Props): React.JSX.Element {
-  const [subject, setSubject] = useState("alice");
+  const assigned=typeof document==="undefined"?undefined:document.documentElement.dataset.studyAccount;
+  const study=testMode && (assigned==="alice" || assigned==="bob") ? assigned : null;
+  const [subject, setSubject] = useState(assigned==="bob"?"bob":"alice");
   const [provider, setProvider] = useState("google");
   const [age, setAge] = useState(false);
   const [withdrawConfirmed, setWithdrawConfirmed] = useState(false);
@@ -187,7 +189,7 @@ export function Account({
   useEffect(() => {
     setWithdrawal(null);
     setWithdrawConfirmed(false);
-    if (!userId) return;
+    if (!userId || study) return;
     let active = true;
     void api<WithdrawalPreview>(`/me/withdrawal?expectedUserId=${encodeURIComponent(userId)}`)
       .then((preview) => {
@@ -199,7 +201,21 @@ export function Account({
     return (): void => {
       active = false;
     };
-  }, [userId, revision]);
+  }, [userId, revision,study]);
+  if(study) return <section className="rights rights-intake">
+    <h1>{user?"내 계정":"로그인"}</h1>
+    {user?<p>시험 계정으로 참여하고 있습니다. 시험을 마치면 로그아웃해 주세요.</p>:
+      <form className="rights-form" onSubmit={e=>{
+        e.preventDefault();
+        void run(()=>api("/test/login","POST",{subject:study,provider:"google",ageConfirmed:age}),"시험 계정으로 로그인했습니다.");
+      }}>
+        <h2>참가자 {study==="alice"?"A":"B"}</h2>
+        <p>이 기기에 배정된 시험 계정입니다. 실제 이메일이나 비밀번호는 입력하지 마세요. 시험 종료 후 입력한 내용은 삭제됩니다.</p>
+        <label className="rights-check"><input type="checkbox" required checked={age} onChange={e=>setAge(e.target.checked)}/>
+          만 19세 이상임을 직접 확인합니다.</label>
+        <button className="primary" disabled={!age||busy}>시험 계정으로 로그인</button>
+      </form>}
+  </section>;
   return (
     <>
       <SectionTitle

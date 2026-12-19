@@ -5,6 +5,8 @@
   "scripts": {
     "platform:setup": "node scripts/platform-trial.mjs setup",
     "platform:dev": "node scripts/platform-trial.mjs start",
+    "study:check": "pnpm --filter @zm/client-web build && node scripts/platform-web-check.mjs rehearse",
+    "study:start": "pnpm --filter @zm/client-web build && node scripts/platform-web-check.mjs study",
     "coop:demo": "node scripts/platform-web-check.mjs coop-demo",
     "web:dev": "pnpm --parallel --filter @zm/client-web --filter @zm/admin-web --filter @zm/dev-admin-web run dev",
     "web:build": "pnpm --filter @zm/client-web --filter @zm/admin-web --filter @zm/dev-admin-web run build",

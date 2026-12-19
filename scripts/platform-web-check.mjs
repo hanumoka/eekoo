@@ -1,7 +1,7 @@
 /** 로컬 웹 인수 전용. 기존 trial DB/파일과 독립된 DB·포트를 사용한다.
  * 소유자: Eekoo. 검토일: 2026-12-19.
  * 전제: platform:setup의 PostgreSQL 컨테이너와 pnpm 의존성.
- * 실행: node scripts/platform-web-check.mjs operator-stop|external-deletion|moderation|runner-lifecycle|desktop|desktop-icons|email-auth|cloud-notes|freedoom|workspace|community|game-page-items|realtime-block|withdrawal-games|studios|membership|studio-games|projects|invitations|approval|feedback|tasks|external-links|roles|offers|personal|coop|coop-demo|all
+ * 실행: node scripts/platform-web-check.mjs operator-stop|external-deletion|moderation|runner-lifecycle|desktop|desktop-icons|email-auth|cloud-notes|freedoom|workspace|community|game-page-items|realtime-block|withdrawal-games|studios|membership|studio-games|projects|invitations|approval|feedback|tasks|external-links|roles|offers|personal|coop|coop-demo|study|rehearse|all
  * 완료: 브라우저 시험 성공, 자기 서버·DB·임시 파일 정리 후 exit 0.
  * 실패: 자기 자원만 정리하고 실패 코드를 반환한다. 실제 OAuth는 사용하지 않는다.
  */
@@ -61,9 +61,10 @@ const tests = {
   'desktop-icons': 'desktop-icons.mjs',
 };
 const demo = process.argv[2] === 'coop-demo';
-const mode = demo ? 'coop' : process.argv[2] ?? 'all';
+const study=process.argv[2]==='study' || process.argv[2]==='rehearse';
+const mode = (demo||study) ? 'coop' : process.argv[2] ?? 'all';
 assert.ok(mode === 'all' || Object.hasOwn(tests, mode), '알려진 웹 인수 시험 이름만 지정하세요.');
-const targets = mode === 'all' ? Object.values(tests) : [tests[mode]];
+const targets = mode === 'all' ? Object.values(tests) : process.argv[2]==='rehearse' ? [tests.coop,tests.personal] : [tests[mode]];
 for (const target of targets) await lstat(join(webRoot, 'e2e', target));
 
 const label = spawnSync('docker', ['inspect', '--format', '{{index .Config.Labels "zm-os.trial"}}', 'zm-os-platform-trial-db'], { encoding: 'utf8', windowsHide: true, timeout: 15000 });
@@ -73,7 +74,7 @@ assert.equal(label.stdout.trim(), 'platform-rebuild', '소유 label이 다른 DB
 const local = JSON.parse(await readFile(process.env.ZM_WEB_TEST_CONFIG || join(root, '.trial/config.json'), 'utf8'));
 const source = new URL(local.DATABASE_URL);
 assert.ok(source.hostname === '127.0.0.1' && source.port === '15438' && source.pathname === '/zmtrial', '정해진 로컬 trial DB 접속만 허용합니다.');
-for (const port of [14600, 14602, 14610, 14611, 14612]) {
+for (const port of [14600, 14602, 14610, 14611, 14612,...(study?[14601,4325]:[])]) {
   await new Promise((done, reject) => {
     const probe = createNetServer();
     probe.once('error', () => reject(new Error(`시험 포트 ${port}가 이미 사용 중입니다.`)));
@@ -159,30 +160,52 @@ try {
   }
   assert.ok(ready, '시험 API 준비 시간이 초과되었습니다.');
   child(['--import', 'tsx', 'src/main.ts'], join(root, 'apps/worker'));
-  adminWeb = await createServer({
-    root: adminRoot, configFile: join(adminRoot, 'vite.config.ts'), logLevel: 'error',
-    server: { host: '127.0.0.1', port: 14602, strictPort: true, proxy: { '/v1': 'http://127.0.0.1:14610' } },
-  });
-  await adminWeb.listen();
-  vite = await createServer({
-    root: webRoot, configFile: join(webRoot, 'vite.config.ts'), mode: 'test', logLevel: 'error',
-    server: { host: '127.0.0.1', port: 14600, strictPort: true, proxy: {
-      '/v1': 'http://127.0.0.1:14610',
-      '^/admin(?:[/?]|$)': { target: 'http://127.0.0.1:14602', ws: true },
-    } },
-  });
-  assert.equal(interrupted, false, '시험을 중단했습니다.');
-  await vite.listen();
+  if(study) {
+    const {studyServer}=await import('./study-web.mjs');
+    const express=apiRequire('express');
+    vite=await studyServer(express,webRoot,'alice');
+    adminWeb=await studyServer(express,webRoot,'bob');
+  } else {
+    adminWeb = await createServer({
+      root: adminRoot, configFile: join(adminRoot, 'vite.config.ts'), logLevel: 'error',
+      server: { host: '127.0.0.1', port: 14602, strictPort: true, proxy: { '/v1': 'http://127.0.0.1:14610' } },
+    });
+    await adminWeb.listen();
+    vite = await createServer({
+      root: webRoot, configFile: join(webRoot, 'vite.config.ts'), mode: 'test', logLevel: 'error',
+      server: { host: '127.0.0.1', port: 14600, strictPort: true, proxy: {
+        '/v1': 'http://127.0.0.1:14610',
+        '^/admin(?:[/?]|$)': { target: 'http://127.0.0.1:14602', ws: true },
+      } },
+    });
+    assert.equal(interrupted, false, '시험을 중단했습니다.');
+    await vite.listen();
+  }
   assert.equal(interrupted, false, '시험을 중단했습니다.');
   assert.equal((await fetch('http://localhost:14600/v1/health')).status, 200);
   console.info('독립 웹 시험 환경 준비 완료: 웹 14600 · API 14610 · 자산 14611');
   for (const target of targets) {
-    const browser = child([join(webRoot, 'e2e', target), ...(demo ? ['--demo'] : [])], webRoot, true);
+    const browser = child([join(webRoot, 'e2e', target), ...(study ? ['--'+process.argv[2]] : demo ? ['--demo'] : [])], webRoot, true);
+    let endedByHost=false;
+    const finish=chunk=>{
+      if(!/[\r\n]/.test(String(chunk)) || browser.exitCode!==null || endedByHost) return;
+      endedByHost=true;
+      console.info('진행자가 시험을 마쳤습니다. 시험용 서버와 데이터를 정리합니다.');
+      browser.kill('SIGTERM');
+    };
+    if(process.argv[2]==='study') {
+      console.info('관찰 기록을 마친 뒤 이 창에서 Enter를 누르면 시험을 종료합니다.');
+      process.stdin.on('data',finish);
+    }
     const code = await new Promise((done, reject) => {
       browser.once('error', () => reject(new Error('브라우저 시험 시작 실패')));
       browser.once('close', done);
     });
-    assert.equal(code, 0, `브라우저 시험 실패: ${target}`);
+    if(process.argv[2]==='study') {
+      process.stdin.off('data',finish);
+      process.stdin.pause();
+    }
+    if(!endedByHost) assert.equal(code, 0, `브라우저 시험 실패: ${target}`);
   }
 } catch (error) {
   // Connection errors can embed connection strings; print the known assertion boundary only.

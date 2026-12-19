@@ -6,16 +6,20 @@ import { continueAsStudio } from './studio-transfer.mjs';
 const origin = process.env.ZM_WEB_URL;
 assert.equal(origin, 'http://localhost:14600');
 const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL ?? 'msedge' });
+const second=process.argv.includes('--rehearse')?await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL??'msedge',
+  args:['--host-resolver-rules=MAP localhost:14600 127.0.0.1:14601']}):null;
 const button = (p, name) => p.getByRole('button', { name, exact: true });
 const errors = [];
 async function login(subject, next = '/profile') {
-  const page = await browser.newPage({ baseURL: origin, viewport: { width: 1440, height: 900 } });
+  const page = await (second && subject==='bob'?second:browser).newPage({ baseURL: origin, viewport: { width: 1440, height: 900 } });
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/login?' + new URLSearchParams({ next }));
-  await page.getByRole('combobox', { name: '시험 사용자', exact: true }).selectOption(subject);
-  await page.getByRole('combobox', { name: '모의 로그인 제공자', exact: true }).selectOption('google');
+  if(!second) {
+    await page.getByRole('combobox', { name: '시험 사용자', exact: true }).selectOption(subject);
+    await page.getByRole('combobox', { name: '모의 로그인 제공자', exact: true }).selectOption('google');
+  } else await page.getByRole('heading',{name:subject==='alice'?'참가자 A':'참가자 B'}).waitFor();
   await page.getByRole('checkbox').check();
-  await button(page, '모의 로그인').click();
+  await button(page, second?'시험 계정으로 로그인':'모의 로그인').click();
   await page.waitForURL(u => u.pathname === next);
   return page;
 }
@@ -93,5 +97,6 @@ try {
   process.stdout.write('개인 프로젝트 시험 실패 위치 ' + error.stack?.match(/(?:personal-join|studio-transfer)\.mjs:\d+:\d+/)?.[0] + '\n');
   throw error;
 } finally {
+  await second?.close();
   await browser.close();
 }
