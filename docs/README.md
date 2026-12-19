@@ -4,7 +4,7 @@
 
 ## 현재 문서를 찾는 순서
 
-1. 제품의 목적과 현재 범위는 허브 `zm-docs`의 `docs/projects/eekoo/index.md`에서 시작한다. [개발 문서 화면](01-architecture/dev-admin.md)을 실행했다면 [문서 안내](http://localhost:4300/dev-admin/#index)와 [기능별 문서 관리 결정](http://localhost:4300/dev-admin/#history/DEC-0392)을 연다. 이 결정은 문서 작업 브랜치 `eekoo-launch`에 있다.
+1. 제품의 목적과 현재 범위는 허브 `zm-docs`의 `docs/projects/eekoo/index.md`에서 시작한다. [개발 문서 화면](01-architecture/dev-admin.md)을 실행했다면 [문서 안내](http://localhost:4300/dev-admin/#index)와 [기능별 문서 관리 결정](http://localhost:4300/dev-admin/#history/DEC-0393)을 연다. 이 결정은 문서 작업 브랜치 `eekoo-launch`에 있다.
 2. 사용자가 할 일은 허브의 `requirements.md`에서 찾는다. 권한은 `policies.md`, 영역 간 관계는 `architecture.md`, 전달할 정보는 `contracts.md`에서 확인한다. 제품 방향을 결정한 이유는 허브의 `docs/governance/decisions/`에 있다.
 3. [기능별 구현과 시험](01-architecture/feature-checks.md)에서 선택한 기능의 화면과 시험을 찾는다. [화면 기준](../DESIGN.md), [API 명세](01-architecture/platform-api-trial.md), [구현 결정](02-decisions/index.md)을 함께 본다.
 4. [로컬 실행 방법](01-architecture/platform-trial.md)으로 동작을 재현한다. [사용자 시험](01-architecture/first-release-study.md)과 [관찰 기록지](01-architecture/study-record.md)는 실제 이용을 관찰할 때 쓴다. 확인한 제품 버전과 결과는 허브의 `docs/projects/eekoo/updates/`에 남긴다.

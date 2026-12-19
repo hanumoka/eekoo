@@ -15,9 +15,25 @@
 | `recruit-role` | `/recruit` | `GET /recruitment-roles` · `GET /projects?section=recruit&roleId=` | [역할 선택](../../apps/client-web/src/GameList.tsx) · [역할 목록](../../apps/api/src/recruitment-roles.ts) · [모집 글 조회](../../apps/api/src/projects.ts) | [역할 없는 글과 역할 변경](../../apps/client-web/e2e/recruitment-roles.mjs) |
 | `explore-purpose` | `/` · `/explore` | `GET /projects?section=intro&q=` · `GET /projects?section=recruit&roleId=` · `GET /games?q=` | [홈 검색](../../apps/client-web/src/CommunityLayout.tsx) · [목적 변경](../../apps/client-web/src/GameList.tsx) · [소개와 모집](../../apps/api/src/projects.ts) · [게임](../../apps/api/src/apps.ts) | [같은 검색어로 목적 변경](../../apps/client-web/e2e/community.mjs) |
 
+## 두 작업 브랜치를 함께 확인하려면
+
+첫 적용본은 제품 `feat/ek-launch`와 문서 허브 `eekoo-launch`를 함께 사용한다. 공개 제품 저장소에는 허브의 원문이 들어 있지 않다. 허브를 읽을 수 있는 사람은 아래 순서로 확인한다.
+
+1. Node.js 24와 pnpm을 준비하고 제품 루트에서 `pnpm install --frozen-lockfile`을 실행한다.
+2. PowerShell에서 아래 명령을 실행한다. 제품 폴더 옆에 허브 작업 폴더 `zm-docs`가 있는 예다. 다른 위치에 있다면 첫 줄의 경로를 허브 작업 폴더로 바꾼다.
+
+   ```powershell
+   $env:ZM_DOCS_ROOT = (Resolve-Path -LiteralPath '../zm-docs' -ErrorAction Stop).Path
+   git branch --show-current
+   git -C $env:ZM_DOCS_ROOT branch --show-current
+   pnpm --filter @zm/dev-admin-web docs:check community.mjs
+   ```
+
+3. 두 브랜치 이름을 확인한다. 첫 적용본에서는 기능 네 개를 검사하고 `community.mjs`를 사용하는 `explore-purpose` 하나를 표시한다. 원문을 찾지 못하거나 [문서 관리 결정](http://localhost:4300/dev-admin/#history/DEC-0393)이 열리지 않으면 허브 폴더와 브랜치를 확인한다. 실행 중인 [개발 문서 화면](dev-admin.md)에도 경로 변경을 적용하려면 같은 셸에서 다시 시작한다.
+
 ## 변경할 때
 
-1. Node.js 24와 pnpm을 준비하고 제품 저장소에서 `pnpm install --frozen-lockfile`을 실행한다. 기본값은 제품 저장소 옆의 `zm-docs`다. 별도 작업 폴더를 확인하려면 `ZM_DOCS_ROOT`를 해당 허브 루트로 지정한다. 두 저장소 모두 기능별 표가 있는 버전을 쓴다.
+1. [두 작업 브랜치](#두-작업-브랜치를-함께-확인하려면)를 준비한다. `ZM_DOCS_ROOT`를 지정하지 않으면 제품 저장소 옆의 `zm-docs`에서 원문을 읽는다.
 2. 허브에서 인수 조건과 계약을 확인하고 업무 관계표의 근거 칸에 ‘인수 조건 · 기능 이름’을 링크한다. 같은 기능에 관계가 여러 개면 각각 연결한다. 제품 표에서 기능마다 한 행을 쓴다. 화면과 API는 위처럼 코드 형식으로 적고 구현과 시험은 이 문서에서 출발하는 상대 링크로 적는다. API는 공통 접두어 `/v1`을 빼고 명세의 메서드와 경로를 그대로 쓴다.
 3. 제품 루트에서 `pnpm --filter @zm/dev-admin-web docs:check`를 실행한다. `docs:check studio-search`처럼 마지막에 이름을 주면 해당 기능을, `docs:check projects.ts`처럼 파일명을 주면 관련된 기능을 찾는다. 검색할 때도 표 전체를 검사한다.
 4. 검사에서 원문이 없다고 나오면 먼저 두 작업 폴더를 확인한다. 누락된 계약 절, 업무 관계, API 명세나 파일을 고친 뒤 다시 실행한다. 성공하면 해당 기능의 조건, 관계와 상태, 확인할 화면·API·파일이 표시된다.
