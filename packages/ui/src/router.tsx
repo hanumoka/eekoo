@@ -6,9 +6,11 @@ import { useEffect, useRef, useState } from "react";
  */
 export const previewPages = ["home", "logs", "studios", "recruit", "board", "saved", "design", "projects"] as const;
 export type PreviewPage = (typeof previewPages)[number];
+export type DiscoveryMode = "list" | "games" | "public-projects" | "studios" | "recruit";
 export type Route =
   | { name: "preview"; page: PreviewPage }
-  | { name: "list" }
+  | { name: "home" }
+  | { name: DiscoveryMode }
   | { name: "game"; id: string }
   | { name: "play"; id: string }
   | { name: "projects" }
@@ -44,7 +46,20 @@ export function safeNext(value: string | null | undefined): string {
 export function parseRoute(pathname: string, search = ""): Route {
   const parts = pathname.split("/").filter(Boolean);
   const id = parts[1] ?? "";
-  if (parts.length === 0) return { name: "list" };
+  if (parts.length === 0) {
+    const params = new URLSearchParams(search);
+    // Links shared before discovery moved to /explore.
+    return { name: ["q", "section", "roleId"].some(k => params.has(k)) ? "list" : "home" };
+  }
+  if (parts.length === 1) {
+    switch (parts[0]) {
+      case "explore": return { name: "list" };
+      case "games": return { name: "games" };
+      case "projects": return { name: "public-projects" };
+      case "studios": return { name: "studios" };
+      case "recruit": return { name: "recruit" };
+    }
+  }
   if (parts[0] === "preview" && parts.length <= 2) {
     const page = previewPages.find(key => key === (id || "home"));
     if (page) return { name: "preview", page };
@@ -97,7 +112,12 @@ export function parseRoute(pathname: string, search = ""): Route {
 export const paths = {
   preview: (page: PreviewPage = "home"): string => page === "home" ? "/preview" : "/preview/" + page,
   adminPreview: (page = "overview"): string => "/admin/?preview=" + encodeURIComponent(page),
-  list: (): string => "/",
+  home: (): string => "/",
+  explore: (): string => "/explore",
+  list: (): string => "/games",
+  publicProjects: (): string => "/projects",
+  studios: (): string => "/studios",
+  recruit: (): string => "/recruit",
   game: (id: string): string => `/games/${encodeURIComponent(id)}`,
   play: (id: string): string => `/games/${encodeURIComponent(id)}/play`,
   projects: (): string => "/my/projects",

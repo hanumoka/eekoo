@@ -73,17 +73,7 @@
   .pr-output .button { width: 100%; }
 }
 .is-browsing span.game-hero { width: 100%; align-self: start; }
-@media (max-width: 720px) {
-  .is-profile .community-header .community-account:has(> a.button) {
-    flex-basis: auto; gap: 12px; margin-left: auto;
-  }
-}
-@media (max-width: 440px) {
-  .is-profile .community-header:has(.community-account > a.button) { column-gap: 12px; }
-  .is-profile .community-account:has(> a.button) .preview-prefix {
-    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
-  }
-}
+
 @media (max-width: 360px) {
   .is-browsing .discover nav a:not(.button) { font-size: 14px; padding-inline: 0; }
 }

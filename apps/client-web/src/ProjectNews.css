@@ -1,13 +1,3 @@
-.community-header nav:has(a[href="/my/news"]) { display: flex; gap: 16px; white-space: nowrap; }
-@media (max-width: 430px) {
-  .is-profile .community-header:has(a[href="/my/news"]) .community-account > a:first-child { position: static; }
-  .is-profile .community-header nav:has(a[href="/my/news"]) { gap: 9px; font-size: 14px; }
-}
-@media (max-width: 379px) {
-  .is-profile .community-header:has(a[href="/my/news"]) .community-account {
-    display: grid; grid-template-columns: repeat(3, 1fr); justify-items: start;
-  }
-}
 .pn, .pn-editor, .pn-subscribe { overflow-wrap: anywhere; word-break: keep-all; }
 .pn { max-width: 800px; margin: auto; }
 .pn-article { max-width: 680px; }

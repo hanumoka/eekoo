@@ -41,7 +41,7 @@ import {
   createStudio, myStudios, renameStudio, studioEffects, withdrawalStudios, withdrawFromStudios,
 } from "./studios.js";
 import { studioActions } from "./studio-people.js";
-import { personalProjectCount, projectRequest, publicProjectPage, searchProjects, withdrawFromProjects } from "./projects.js";
+import { personalProjectCount, projectRequest, publicProjectPage, searchProjects, searchStudios, withdrawFromProjects } from "./projects.js";
 import { myPortfolio, portfolioView } from "./project-outputs.js";
 import { collaboration } from "./project-proposals.js";
 import { activeRoles, allRoles, manageRole } from "./recruitment-roles.js";
@@ -898,6 +898,7 @@ export class Platform {
       ensure(app, 404, "APP_NOT_FOUND");
       return app;
     }
+    if (method === "GET" && path === "/studios") return searchStudios(db, String(req.query.q ?? ""));
     if (method === "GET" && path === "/recruitment-roles") return activeRoles(db);
     if (method === "GET" && segments[0] === "portfolios" && segments.length === 2)
       return portfolioView(db, at(1), true);

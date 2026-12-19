@@ -54,6 +54,15 @@ const firstCard = page => page.getByRole('list', { name: '공개 게임 목록' 
 try {
   step = 'visitor:list';
   await visitor.goto(origin);
+  await visitor.getByRole('heading', { name: '최근 공개한 게임' }).waitFor();
+  await visitor.getByRole('heading', { name: '팀원 모집' }).waitFor();
+  const nav = visitor.getByRole('navigation', { name: '영역' });
+  for (const [label,path] of [['게임','games'],['프로젝트','projects'],['스튜디오','studios'],['팀원 모집','recruit']]) {
+    await nav.getByRole('link', {name:label,exact:true}).click();
+    await visitor.getByRole('heading', {name:label,level:1,exact:true}).waitFor();
+    assert.equal(new URL(visitor.url()).pathname, '/'+path);
+  }
+  await nav.getByRole('link',{name:'탐색'}).click();
   await visitor.getByRole('heading', { name: '프로젝트와 게임 찾기', level: 1 }).waitFor();
   const purposes = visitor.getByRole('navigation', { name: '검색 목적' });
   assert.deepEqual(await purposes.getByRole('link').allTextContents(), ['즐기고 써 보기', '동료를 만나 함께 만들기']);
@@ -128,6 +137,10 @@ try {
 
   step = 'visitor:list-after';
   await visitor.goto(origin);
+  await visitor.getByRole('link',{name:name+' 게임 소개',exact:true}).waitFor();
+  await visitor.getByRole('link',{name:'로그인 후 플레이'}).click();
+  assert.equal(new URL(visitor.url()).searchParams.get('next'), '/games/'+gameId);
+  await nav.getByRole('link',{name:'탐색'}).click();
   await firstCard(visitor).getByText(name, { exact: true }).waitFor();
   assert.match(await firstCard(visitor).innerText(), /무료/);
   await firstCard(visitor).getByText(creator, { exact: true }).waitFor();
@@ -185,6 +198,8 @@ try {
   await player.goto(origin);
   const find = player.getByRole('searchbox');
   await find.fill('퍼즐 설계');
+  await find.press('Enter');
+  await player.waitForURL('**/explore?*');
   await player.getByText('조건에 맞는 공개 소개나 게임이 없습니다.').waitFor();
   await player.getByRole('link', {name: '동료를 만나 함께 만들기'}).click();
   await player.getByText(projectName, { exact: true }).waitFor();
@@ -229,7 +244,7 @@ try {
   await creatorField.fill(` ${renamed} `);
   await owner.getByRole('button', { name: '이름 바꾸기', exact: true }).click();
   await owner.getByText('제작자 이름을 바꿨습니다.', { exact: false }).waitFor();
-  await visitor.goto(origin);
+  await visitor.goto(origin+'/games');
   await firstCard(visitor).getByText(renamed, { exact: true }).waitFor();
   assert.equal(await visitor.getByText(creator, { exact: true }).count(), 0);
   await visitor.goto(`${origin}/games/${gameId}`);
@@ -247,6 +262,9 @@ try {
   await visitor.getByText(projectName, { exact: true }).waitFor();
   assert.equal(await visitor.getByRole('link', { name: '게임 보기' }).count(), 0);
   await visitor.goto(origin);
+  await visitor.locator('.home-lead').locator('article').or(visitor.getByText('아직 공개된 게임이 없습니다.')).first().waitFor();
+  assert.equal(await visitor.getByRole('link',{name:name+' 게임 소개',exact:true}).count(),0);
+  await visitor.goto(origin+'/games');
   await visitor.getByRole('heading', { name: '게임', level: 1 }).waitFor();
   await visitor.getByRole('list', { name: '공개 게임 목록' }).or(visitor.getByText('아직 공개된 게임이 없습니다.')).first().waitFor();
   assert.equal(await visitor.getByText(name, { exact: true }).count(), 0);
@@ -267,7 +285,7 @@ try {
   await card.getByRole('button', { name: '다시 공개 (버전 1)', exact: true }).click();
   await owner.getByText(`「${name}」을 다시 공개했습니다.`, { exact: true }).waitFor();
   await card.getByText('지금 공개 중', { exact: true }).waitFor();
-  await visitor.goto(origin);
+  await visitor.goto(origin+'/games');
   await firstCard(visitor).getByText(name, { exact: true }).waitFor();
   await visitor.goto(publicPath);
   await visitor.getByRole('link', { name: '게임 보기' }).waitFor();

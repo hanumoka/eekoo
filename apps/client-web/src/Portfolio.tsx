@@ -58,7 +58,7 @@ export function Portfolio({ route, user, ready, revision, ...controls }: Control
       {user ? "계정 확인" : "로그인하고 보기"}</Link></div></section>;
   if (error) return <section className="pr pf"><p role="alert">{error}</p>
     <div className="pr-actions"><button onClick={() => setRetry(n => n + 1)}>다시 시도</button>
-      <Link to={paths.list()}>프로젝트 둘러보기</Link></div></section>;
+      <Link to={paths.publicProjects()}>프로젝트 둘러보기</Link></div></section>;
   if (!data || !allowed) return <p role="status">포트폴리오를 확인하고 있습니다.</p>;
   if ("userId" in data) return owner && data.userId === id
     ? <MyWork data={data} name={user?.profileName} {...controls} /> : null;

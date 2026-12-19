@@ -311,5 +311,9 @@ export interface ProjectGameLink {
   revision: number;
   choices: ProjectGame[];
 }
+export interface PublicStudio {
+  name: string;
+  projects: { id: string; name: string; kind: ProjectKind; intro: boolean; recruit: boolean }[];
+}
 export type ProjectSearchItem = Pick<ProjectPublication, "id" | "name" | "kind" | "studioName" | "ended" | "content" | "game" | "roles">
   & { hasExternalLink: boolean };

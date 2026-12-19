@@ -78,6 +78,11 @@ export async function continueAsStudio({maker, member, project, detail, task, bu
   await capture(member,row.locator('.sp-entry'),'transfer-mobile');
   await button(row,'운영 수락').click();
   await button(row,'운영 수락').waitFor({state:'detached'});
+  const directory='/studios?'+new URLSearchParams({q:team});
+  await member.goto(directory);
+  await member.getByRole('heading',{name:team,exact:true}).waitFor();
+  assert.equal(await link(member,'산책길 지도 소개').getAttribute('href'),intro);
+  assert.equal(await link(member,'산책길 지도 모집 글').getAttribute('href'),intro.replace(/intro$/, 'recruit'));
   await maker.reload();
   await maker.getByText('외부 참여자 · 참여 중').waitFor();
   assert.equal(await panel.count(),0);
@@ -98,6 +103,8 @@ export async function continueAsStudio({maker, member, project, detail, task, bu
   await row.getByLabel('확인할 스튜디오 이름').fill(team);
   await button(row,'해산 확정').click();
   await row.waitFor({state:'detached'});
+  await member.goto(directory);
+  await member.getByText('조건에 맞는 스튜디오가 없습니다.').waitFor();
   for (const page of [maker,member]) {
     assert.equal((await page.request.get('/v1/me')).status(),200);
     assert.equal((await page.request.get(detail)).status(),404);

@@ -159,7 +159,7 @@ export function Publication({ page, kind, access, fallback, busy, run, readerId,
       <div className="pr-title"><h2>{titles[page.section]}</h2>
         {page.linked && <Link to={paths.publication(page.id, other)}>{titles[other]} 보기</Link>}</div>
       {page.roles && page.roles.length > 0 && <div className="pr-role-links" aria-label="필요한 역할">
-        {page.roles.map(role => <Link key={role.id} to={`/?section=recruit&roleId=${role.id}`}
+        {page.roles.map(role => <Link key={role.id} to={`${paths.recruit()}?roleId=${role.id}`}
           aria-label={`${role.name} 모집 글 찾기`}>{role.name}</Link>)}
       </div>}
       <div className="pr-body">{page.content}</div>

@@ -140,6 +140,7 @@ async function test({ appId, projectId, detail, feedback, stop }) {
   }
   await host.goto('/');
   await host.getByRole('searchbox').fill('두 사람');
+  await host.getByRole('searchbox').press('Enter');
   // The project flow also publishes a namesake. Titles are not unique.
   const intro = host.getByRole('list', { name: '프로젝트 소개' }).locator(`a[href="/projects/${projectId}/intro"]`);
   await intro.getByText(name, { exact: true }).click();

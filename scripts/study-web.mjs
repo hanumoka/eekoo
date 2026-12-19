@@ -6,8 +6,8 @@ import { join } from 'node:path';
 
 const api='http://127.0.0.1:14610';
 const origin='http://localhost:14600';
-const route=/^\/v1\/(?:me(?:\/(?:profile|projects|collaboration|app-consents|studios|portfolio|news|subscriptions)(?:\/[a-zA-Z0-9_-]+)*)?|projects(?:\/[a-zA-Z0-9_-]+)*|games(?:\/[a-zA-Z0-9_-]+)*|apps\/[a-f0-9-]+\/consent|app-sessions(?:\/[a-f0-9-]+(?:\/authorization-codes)?)?|members\/[a-f0-9-]+|portfolios\/[a-zA-Z0-9_-]+|logout|test\/login|recruitment-roles)$/;
-const allowedPage=/^\/(?:my|login|account|games|projects|portfolio|members|profile|news)(?:\/[a-zA-Z0-9_-]+)*\/?$/;
+const route=/^\/v1\/(?:me(?:\/(?:profile|projects|collaboration|app-consents|studios|portfolio|news|subscriptions)(?:\/[a-zA-Z0-9_-]+)*)?|projects(?:\/[a-zA-Z0-9_-]+)*|games(?:\/[a-zA-Z0-9_-]+)*|apps\/[a-f0-9-]+\/consent|app-sessions(?:\/[a-f0-9-]+(?:\/authorization-codes)?)?|members\/[a-f0-9-]+|portfolios\/[a-zA-Z0-9_-]+|studios|logout|test\/login|recruitment-roles)$/;
+const allowedPage=/^\/(?:my|login|account|games|explore|studios|recruit|projects|portfolio|members|profile|news)(?:\/[a-zA-Z0-9_-]+)*\/?$/;
 
 export async function studyServer(express,root,subject) {
   assert.ok(['alice','bob'].includes(subject));

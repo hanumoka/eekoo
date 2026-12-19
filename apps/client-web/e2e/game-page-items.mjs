@@ -103,7 +103,7 @@ try {
   await card.getByText('지금 공개 중', { exact: true }).waitFor();
 
   step = 'visitor:page';
-  await visitor.goto(origin);
+  await visitor.goto(origin+'/games');
   const first = visitor.getByRole('list', { name: '공개 게임 목록' }).getByRole('listitem').first();
   await first.getByText(name, { exact: true }).waitFor();
   const thumb = first.locator('img.game-thumb');

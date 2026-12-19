@@ -4,7 +4,7 @@ import { z } from "zod";
 import {
   newProjectSchema, projectApplicationSchema, projectPageSchema, projectSections,
   type MyProjects, type ProjectAccess, type ProjectDetail, type ProjectPage, type ProjectPublication,
-  type ProjectSection, type ProjectSummary, type ProjectGame, type ProjectGameLink, type ProjectSearchItem,
+  type ProjectSection, type ProjectSummary, type ProjectGame, type ProjectGameLink, type ProjectSearchItem, type PublicStudio,
 } from "@zm/platform-contracts";
 import { ensure, hash, idSchema } from "./common.js";
 import { audit, one } from "./db.js";
@@ -153,6 +153,22 @@ const publicSource = `FROM projects p
   LEFT JOIN versions v ON v.id=a.current_version_id
   WHERE page.published AND u.status IS DISTINCT FROM 'withdrawn'
     AND (s.ended_at IS NULL OR page.section='intro')`;
+
+// Group by internal identity even for namesakes. Only return projects with a visible page.
+export async function searchStudios(db: PoolClient, q: string): Promise<PublicStudio[]> {
+  const result = await db.query<PublicStudio>(
+    `WITH visible AS (
+       SELECT s.id AS team,s.name AS studio,p.id,p.name,p.kind,p.created_at,
+         bool_or(page.section='intro') AS intro,bool_or(page.section='recruit') AS recruit
+       ${publicSource} AND s.id IS NOT NULL AND s.ended_at IS NULL AND strpos(lower(s.name),lower($1))>0
+       GROUP BY s.id,p.id
+     )
+     SELECT studio AS name,json_agg(json_build_object(
+       'id',id,'name',name,'kind',kind,'intro',intro,'recruit',recruit
+     ) ORDER BY created_at DESC,id) AS projects
+     FROM visible GROUP BY team,studio ORDER BY studio,team LIMIT 200`, [q.trim().slice(0, 100)]);
+  return result.rows;
+}
 
 export async function searchProjects(db: PoolClient, section: ProjectSection, q: string, roleId?: string): Promise<ProjectSearchItem[]> {
   ensure(section === "recruit" || !roleId, 400, "ROLES_ON_RECRUIT_ONLY");

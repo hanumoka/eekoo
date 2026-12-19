@@ -11,8 +11,16 @@ test("시안의 각 메뉴 주소를 직접 열 수 있고 운영 웹은 별도 
   assert.equal(paths.admin(), "/admin/");
 });
 
-test("커뮤니티 화면 경로: 첫 화면은 게임 목록, 바탕화면은 /desktop (DEC-0279)", () => {
-  assert.deepEqual(parseRoute("/"), { name: "list" });
+test("실제 홈과 공개 목록, 기존 검색 주소, 개인 작업 공간을 구분한다", () => {
+  assert.deepEqual(parseRoute(paths.home()), { name: "home" });
+  assert.deepEqual(parseRoute("/", "?section=recruit&roleId=123"), { name: "list" });
+  assert.deepEqual(parseRoute("/", "?q=game"), { name: "list" });
+  assert.deepEqual(parseRoute("/", "?from=login"), { name: "home" });
+  assert.deepEqual(parseRoute(paths.explore()), { name: "list" });
+  assert.deepEqual(parseRoute(paths.list()), { name: "games" });
+  assert.deepEqual(parseRoute(paths.publicProjects()), { name: "public-projects" });
+  assert.deepEqual(parseRoute(paths.studios()), { name: "studios" });
+  assert.deepEqual(parseRoute(paths.recruit()), { name: "recruit" });
   assert.deepEqual(parseRoute("/desktop"), { name: "desktop" });
   const id = "6f1c2a8e-0d6b-4c55-9f0e-1b2c3d4e5f60";
   assert.deepEqual(parseRoute(paths.game(id)), { name: "game", id });
@@ -46,7 +54,7 @@ test("커뮤니티 화면 경로: 첫 화면은 게임 목록, 바탕화면은 /
   assert.deepEqual(parseRoute(paths.profile()), { name: "profile" });
   assert.deepEqual(parseRoute("/admin"), { name: "operator" });
   assert.deepEqual(parseRoute(paths.operator()), { name: "operator" });
-  for (const unknown of ["/store", "/games", "/games/a/b/c", "/my/games/x", "/games/%2e%2e", "/operator/x"])
+  for (const unknown of ["/store", "/studios/other", "/games/a/b/c", "/my/games/x", "/games/%2e%2e", "/operator/x"])
     assert.deepEqual(parseRoute(unknown), { name: "not-found" }, unknown);
 });
 

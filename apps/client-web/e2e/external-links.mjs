@@ -53,6 +53,7 @@ try {
   await store();
   await guest.goto('/');
   await guest.getByRole('searchbox').fill('모임 날짜');
+  await guest.getByRole('searchbox').press('Enter');
   await card.getByText('외부 링크', { exact: true }).waitFor();
   await card.click();
   await action.waitFor();

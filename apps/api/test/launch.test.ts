@@ -12,7 +12,7 @@ import { secret } from "../src/common.js";
 import { Client } from "./trial-client.js";
 import { checkStudioGames } from "./studio-games.js";
 import { collaborate } from "./non-game.js";
-import type { PortfolioView, ProjectPublication } from "@zm/platform-contracts";
+import type { PortfolioView, ProjectPublication, PublicStudio } from "@zm/platform-contracts";
 
 test("첫 출시 · 스튜디오와 프로젝트의 참여 권한", {timeout: 180000}, async t => {
   const config = JSON.parse(await readFile(new URL("../../../.trial/config.json", import.meta.url), "utf8"));
@@ -241,12 +241,20 @@ test("첫 출시 · 스튜디오와 프로젝트의 참여 권한", {timeout: 18
     await inside.ok(p+"/join","POST",{});
     await inside.ok(p+"/tasks","POST",{title:"다음 기능",description:"내보내기",requestId:randomUUID(),assigneeId:self});
     assert.equal((await outside.ok<ProjectDetail>(p)).work!.tasks.length,2);
+    const directory=()=>guest.ok<PublicStudio[]>("/studios?q="+encodeURIComponent(team.name));
+    const listing=(await directory()).find(studio=>studio.projects.some(item=>item.id===personal.id))!;
+    assert.deepEqual(Object.keys(listing).sort(),["name","projects"]);
+    assert.equal(listing.name,team.name);
+    assert.deepEqual(listing.projects.filter(item=>item.id===personal.id),
+      [{id:personal.id,name:personal.name,kind:personal.kind,intro:true,recruit:true}]);
+    assert.deepEqual(await guest.ok("/studios?q=missing-studio"),[]);
     const publicIntro=()=>guest.ok<ProjectPublication>("/projects/"+personal.id+"/intro");
     assert.equal((await publicIntro()).ended,false);
     const current=(await studios(inside)).studios.find(s=>s.id===team.id)!;
     await inside.ok(people,"POST",{action:"end",revision:current.revision,name:team.name});
     const after=await publicIntro();
     assert.equal(after.ended,true);
+    assert.ok(!(await directory()).some(studio=>studio.projects.some(item=>item.id===personal.id)));
     assert.deepEqual(after.outputs!.map(o=>o.id),[output]);
     assert.equal((await guest.call("/projects/"+personal.id+"/recruit")).status,404);
     assert.equal((await owner.call(p+"/feedback","POST",{...feedback,revision:after.revision})).status,409);
@@ -264,5 +272,33 @@ test("첫 출시 · 스튜디오와 프로젝트의 참여 권한", {timeout: 18
   });
   await t.test("개인·팀의 웹 서비스와 도구에서 각자 기여를 선택하고 참여 종료·해산 후 접근을 제한한다",async()=>{
     await collaborate(owner,outside,client());
+  });
+  await t.test("동명 스튜디오를 구분하고 소개와 모집 글의 공개 상태를 각각 확인한다",async()=>{
+    const visitor = client();
+    const name = "구름 정원";
+    const listing = () => visitor.ok<PublicStudio[]>("/studios?q=" + encodeURIComponent(name));
+    async function startProject(user: Client) {
+      const studio = await user.ok<StudioView>("/me/studios", "POST", { name, requestId:randomUUID() });
+      const item = await user.ok<ProjectSummary>("/me/projects", "POST", {
+        name:"산책", kind:"web", owner:"studio", studioId:studio.id,
+        memberMode:"invite", external:{allowed:true,mode:"invite"}, requestId:randomUUID(),
+      });
+      return { id:item.id, path:"/me/projects/" + item.id };
+    }
+    const first = await startProject(owner);
+    const second = await startProject(outside);
+    assert.deepEqual(await listing(), []);
+    const page = { content:"주말 산책 지도", revision:0, published:true };
+    await owner.ok(first.path + "/intro", "PUT", page);
+    await outside.ok(second.path + "/recruit", "PUT", page);
+    const teams = await listing();
+    assert.equal(teams.length, 2);
+    assert.ok(teams.every(s => s.name === name && s.projects.length === 1));
+    const project = { name:"산책", kind:"web" };
+    const recruiting = { ...project, id:second.id, intro:false, recruit:true };
+    assert.deepEqual(teams.find(s => s.projects[0]?.id === first.id)?.projects,
+      [{ ...project, id:first.id, intro:true, recruit:false }]);
+    await owner.ok(first.path + "/intro", "PUT", { ...page, revision:1, published:false });
+    assert.deepEqual(await listing(), [{ name, projects:[recruiting] }]);
   });
 });

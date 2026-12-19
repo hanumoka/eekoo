@@ -13,6 +13,7 @@ import type { RunAction } from "@zm/ui/types";
 import { useWorkspace } from "./use-workspace";
 import { WorkspaceSettings } from "./WorkspaceSettings";
 import { CommunityLayout } from "./CommunityLayout";
+import { Home } from "./Home";
 import { GameList } from "./GameList";
 import { RightsForm } from "./Rights";
 import { GamePage } from "./GamePage";
@@ -216,15 +217,15 @@ export function App(): React.JSX.Element {
     if (user) { takeReturn(); navigate(loginNext, true); }
     else rememberReturn(loginNext);
   }, [loginNext, ready, user]);
-  const onList = route.name === "list";
+  const onHome = route.name === "home";
   useEffect(() => {
     if (route.name === "operator") location.replace(paths.admin());
   }, [route.name]);
   useEffect(() => {
-    if (!user || !onList) return;
+    if (!user || !onHome) return;
     const next = takeReturn();
     if (next && next !== "/") navigate(next, true);
-  }, [user, onList]);
+  }, [user, onHome]);
   if (lookupSecret) return <main className="standalone"><WithdrawalStatus secret={lookupSecret} onExit={() => setLookupSecret("")} /></main>;
   if (emailAction) return <main className="standalone">
     {error && <p className="notice error" role="alert">{error}</p>}
@@ -253,7 +254,9 @@ export function App(): React.JSX.Element {
     const common = { user, revision, busy, run };
     const page = ((): React.JSX.Element => {
       switch (route.name) {
-        case "list": return <GameList revision={revision} />;
+        case "home": return <Home user={user} ready={ready} revision={revision} />;
+        case "games": case "public-projects": case "recruit": case "studios":
+        case "list": return <GameList mode={route.name} revision={revision} />;
         case "rights": return <RightsForm />;
         case "game": return <GamePage key={route.id} id={route.id} user={user} revision={revision} onCopied={setMessage} />;
         case "collaborators": case "proposal":

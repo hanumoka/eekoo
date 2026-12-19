@@ -54,7 +54,7 @@ async function login(page, subject, next) {
   await page.getByRole('link', { name: '내 계정', exact: true }).waitFor();
 }
 const listed = async page => {
-  await page.goto(origin);
+  await page.goto(origin+'/games');
   await page.getByRole('heading', { name: '게임', level: 1 }).waitFor();
   await page.getByRole('list', { name: '공개 게임 목록' }).or(page.getByText('아직 공개된 게임이 없습니다.')).first().waitFor();
   return page.getByText(name, { exact: true }).count();

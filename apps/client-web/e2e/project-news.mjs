@@ -90,6 +90,11 @@ try {
   await view(reader, 'intro');
   const title = '모두 가능한 날짜를 달력에서 바로 찾아보세요';
   await publish(title, '참여자가 모두 선택한 날짜에 별표를 붙였어요.\n여러 날짜가 겹치면 가장 이른 날부터 확인할 수 있습니다.');
+  await link(reader, 'Eekoo').click();
+  const homeNews = reader.locator('.home-news');
+  await matches(homeNews, title).waitFor();
+  assert.equal(await matches(homeNews, puzzleTitle).count(), 1);
+  assert.equal(await matches(homeNews, '확장자 보존 기능').count(), 0);
   await link(reader, '구독 소식').click();
   await matches(reader, title).waitFor();
   assert.equal(await matches(reader, puzzleTitle).count(), 1);
@@ -119,6 +124,9 @@ try {
   await matches(reader, '우리의 일정').click();
   await button(reader, '구독 해제').click();
   await button(reader, '프로젝트 구독').waitFor();
+  await reader.goto('/');
+  await matches(homeNews, puzzleTitle).waitFor();
+  assert.equal(await matches(homeNews, title).count(), 0);
   await reader.goto(old);
   await reader.getByRole('alert').waitFor();
   assert.equal(await reader.getByText(title).count(), 0);

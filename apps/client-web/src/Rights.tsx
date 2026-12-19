@@ -20,7 +20,7 @@ export function RightsForm() {
     return ()=>{active=false;};
   },[token]);
   return <section className="rights rights-intake">
-    <Link to={paths.list()}>탐색으로</Link>
+    <Link to={paths.explore()}>탐색으로</Link>
     <h1>게임 배포 권한 이의 제기</h1>
     {status==="checking"?<p role="status">회신 주소를 확인하고 있어요.</p>:
       status==="confirmed"?<div role="status"><h2>접수 완료</h2>

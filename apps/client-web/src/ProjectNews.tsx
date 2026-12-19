@@ -18,7 +18,7 @@ function Posted({ value }: { value: string }) {
 
 // Invalidate the previous response on navigation, identity changes and restored tabs.
 // Opening an article always asks the server again, even if the list included a preview.
-function useNews<T extends { userId: string }>(url: string, userId: string, revision: number, watch = false) {
+export function useNews<T extends { userId: string }>(url: string, userId: string, revision: number, watch = false) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: T; error?: string }>();
   const key = JSON.stringify([url, userId, revision, attempt]);
@@ -121,7 +121,7 @@ export function NewsReader({ userId, postId, revision }: { userId: string; postI
       <IconNews size={38} aria-hidden="true" />
       <h2>{empty ? "관심 있는 프로젝트를 구독해 보세요" : "아직 볼 수 있는 소식이 없어요"}</h2>
       <p>{empty ? "프로젝트 소개에서 구독하면 제작자가 공개한 글이 여기에 모입니다." : "제작자가 공개한 소식을 이곳에서 확인할 수 있어요."}</p>
-      <Link className="button" to={paths.list()}>프로젝트 둘러보기</Link>
+      <Link className="button" to={paths.publicProjects()}>프로젝트 둘러보기</Link>
     </div> : projects ? data.projects.map(project =>
       <Link className="pn-row pn-project" key={project.id} to={paths.publication(project.id, "intro")}>
         <span><ProjectLabel project={project} /><small>{kinds[project.kind]} · {project.studioName ?? "개인 프로젝트"}</small></span>
