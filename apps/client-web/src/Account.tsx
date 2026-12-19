@@ -399,8 +399,12 @@ export function Account({
                 </div>
               ))}
           </FormSection>
-          <UsedApps user={user} revision={revision} busy={busy} run={run} />
+          {user.status === "active" && <UsedApps user={user} revision={revision} busy={busy} run={run} />}
           <FormSection title="계정 탈퇴">
+            {user.status === "suspended" && <p className="notice" role="note">
+              이용 정지 중에 탈퇴하면 지금 연결된 로그인 수단으로 90일 동안 다시 가입하거나
+              다른 계정에 연결할 수 없습니다. 이 기간이 지나면 제한 기록을 삭제합니다.
+            </p>}
             <p>
               최근 로그인 수단으로 재인증한 뒤 탈퇴합니다. 탈퇴 즉시 이용이
               종료되며 계정을 복구할 수 없습니다.

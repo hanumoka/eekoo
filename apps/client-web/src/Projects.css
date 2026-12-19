@@ -76,6 +76,7 @@
   background: var(--z-header); font-size: 15px; cursor: pointer;
 }
 .pr .pr-roles input { margin: 0; accent-color: var(--z-accent); flex-shrink: 0; }
+.pr .pr-roles label:has(input:disabled:not(:checked)) { color: var(--z-dim); cursor: not-allowed; }
 .pr .pr-roles label:has(:checked), .pr .pr-role-links a:hover { border-color: var(--z-accent); color: var(--z-accent); }
 .pr .pr-roles label:focus-within, .pr .pr-role-links a:focus-visible { outline: 2px solid var(--z-accent); outline-offset: 2px; }
 

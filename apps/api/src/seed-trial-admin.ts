@@ -20,10 +20,10 @@ try {
          AND i.subject IN ('trial:owner','trial:alice','trial:bob','trial:leaver')
        ORDER BY u.id,(i.provider='google') DESC`);
     for (const {provider,subject} of fixtures.rows) {
-      await resolveIdentity(tx, provider, subject, false, trialAccountEmail(subject.slice(6), provider));
+      await resolveIdentity(tx, cfg, provider, subject, false, trialAccountEmail(subject.slice(6), provider));
     }
     const email = trialAccountEmail("owner", "google");
-    const id = await resolveIdentity(tx, "google", "trial:owner", true, email, true);
+    const id = await resolveIdentity(tx, cfg, "google", "trial:owner", true, email, true);
     const owner = await one(tx, "SELECT 1 FROM users WHERE id=$1 AND operator AND status='active' AND account_email=$2", [id,email]);
     if (!owner) return;
     if (await one(tx, "SELECT 1 FROM audit_events WHERE action='trial.admin_seeded' AND target_id=$1", [id])) return;

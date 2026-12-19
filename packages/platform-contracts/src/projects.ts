@@ -65,10 +65,12 @@ export const externalUrlSchema = z.string().trim().transform((raw, ctx) => {
   return z.NEVER;
 });
 
+export const maxRecruitmentRoles = 3;
 export const projectPageSchema = z.object({
   content: plainText(2000), published: z.boolean(), revision: z.number().int().nonnegative(),
   externalLink: z.object({ url: externalUrlSchema, published: z.boolean() }).strict().nullable().optional(),
   roleIds: z.array(z.string().uuid().toLowerCase())
+    .max(maxRecruitmentRoles, `역할은 최대 ${maxRecruitmentRoles}개까지 선택할 수 있습니다.`)
     .refine(ids => ids.length === new Set(ids).size, "같은 역할은 한 번만 선택해 주세요.").optional(),
 }).strict().refine(page => !page.published || page.content.length > 0, "공개할 내용을 입력해 주세요.");
 export const projectApplicationSchema = z.object({

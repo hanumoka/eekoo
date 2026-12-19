@@ -196,6 +196,13 @@ test("첫 출시 · 스튜디오와 프로젝트의 참여 권한", {timeout: 18
     const draft = {content:"배경을 그릴 동료를 찾아요", published:false, revision:1};
     assert.equal((await owner.call(url,"PUT",draft)).status,403);
     await inside.ok(url,"PUT",draft);
+    const application = (await inside.ok<ProjectDetail>(path)).applications![0]!;
+    const thread = path + "/applications/" + application.id;
+    const answer = {message:"모집 종료 뒤에도 이어서 답합니다.",requestId:randomUUID()};
+    assert.equal((await owner.call(thread)).status,404);
+    assert.equal((await owner.call(thread+"/replies","POST",answer)).status,404);
+    await inside.ok(thread+"/replies","POST",answer);
+    assert.equal((await outside.ok<{replyCount:number}>(thread)).replyCount,1);
     const publish = {...draft, published:true, revision:2};
     assert.equal((await owner.call(url,"PUT",publish)).status,403);
     await inside.ok(url,"PUT",publish);
@@ -291,6 +298,28 @@ test("첫 출시 · 스튜디오와 프로젝트의 참여 권한", {timeout: 18
   });
   await t.test("개인·팀의 웹 서비스와 도구에서 각자 기여를 선택하고 참여 종료·해산 후 접근을 제한한다",async()=>{
     await collaborate(owner,outside,client());
+  });
+  await t.test("웹 서비스와 도구 소개를 처음 공개한 순서로 찾고 수정·재공개해도 순서를 유지한다",async()=>{
+    const visitor = client();
+    const createItem = (kind: "web" | "tool") => owner.ok<ProjectSummary>("/me/projects","POST",
+      {owner:"personal", name:"공개순 확인", kind, requestId:randomUUID()});
+    const web = await createItem("web"), tool = await createItem("tool");
+    const save = (id:string, revision:number, published=true) =>
+      owner.ok("/me/projects/"+id+"/intro","PUT",{content:"첫 소개 "+revision,revision,published});
+    const list = async () => (await visitor.ok<{id:string}[]>("/projects?section=intro&q="+encodeURIComponent("공개순 확인"))).map(p=>p.id);
+    await save(web.id,0,false);
+    await save(tool.id,0);
+    await save(web.id,1);
+    assert.deepEqual(await list(),[web.id,tool.id]);
+    await save(tool.id,1);
+    assert.deepEqual(await list(),[web.id,tool.id]);
+    await save(tool.id,2,false);
+    assert.deepEqual(await list(),[web.id]);
+    // An older database has only the save history, including a now-hidden introduction.
+    await db.query("UPDATE project_pages SET first_published_at=NULL WHERE project_id=$1",[tool.id]);
+    await db.query(await readFile(new URL("../src/schema.sql",import.meta.url),"utf8"));
+    await save(tool.id,3);
+    assert.deepEqual(await list(),[web.id,tool.id]);
   });
   await t.test("동명 스튜디오를 구분하고 소개와 모집 글의 공개 상태를 각각 확인한다",async()=>{
     const visitor = client();

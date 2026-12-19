@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { IconCheck, IconDeviceGamepad2, IconExternalLink, IconLink, IconWorld } from "@tabler/icons-react";
 import { api } from "@zm/api-client";
 import {
-  externalUrlSchema, projectApplicationSchema, projectPageSchema, projectSections, type ProjectAccess, type ProjectDetail,
+  externalUrlSchema, maxRecruitmentRoles, projectApplicationSchema, projectPageSchema, projectSections, type ProjectAccess, type ProjectDetail,
   type ProjectPage, type ProjectPublication, type ProjectSection, type RoleChoice,
 } from "@zm/platform-contracts";
 import { Link, paths } from "@zm/ui/router";
@@ -64,9 +64,11 @@ function Editor({ id, section, page, roles, run, busy }: Controls & {
       onChange={e => edit({ ...value, content: e.target.value })} />
     {section === "recruit" && <fieldset className="pr-roles" disabled={busy}>
       <legend>필요한 역할 <small>선택 사항</small></legend>
-      <p>{roles.length ? "여러 개를 고를 수 있습니다. " : ""}역할을 고르지 않아도 설명으로 찾을 수 있습니다.</p>
+      <p aria-live="polite">{roles.length > 0 && <>{selected.size}개 선택 · 최대 {maxRecruitmentRoles}개. </>}
+        {selected.size >= maxRecruitmentRoles ? "다른 역할을 고르려면 먼저 선택을 해제해 주세요." : "역할을 고르지 않아도 설명으로 찾을 수 있습니다."}</p>
       <div>{roles.map(role => <label key={role.id}>
         <input type="checkbox" checked={selected.has(role.id)}
+          disabled={selected.size >= maxRecruitmentRoles && !selected.has(role.id)}
           onChange={e => {
             if (e.target.checked) selected.add(role.id);
             else selected.delete(role.id);

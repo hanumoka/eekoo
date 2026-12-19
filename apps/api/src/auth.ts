@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import type { Config } from "./config.js";
+import { checkReenrollment } from "./reenrollment.js";
 import { one, audit } from "./db.js";
 import { ensure, hash, secret, cookie, equal } from "./common.js";
 
@@ -173,6 +174,7 @@ export async function issueSession(
 }
 export async function resolveIdentity(
   db: PoolClient,
+  cfg: Config,
   provider: string,
   subject: string,
   ageConfirmed: boolean,
@@ -191,6 +193,7 @@ export async function resolveIdentity(
     }
     return identity.user_id;
   }
+  await checkReenrollment(db, cfg, provider, subject);
   ensure(
     ageConfirmed,
     409,
@@ -225,11 +228,13 @@ export function recentAuth(a: Actor): void {
 }
 export async function linkIdentity(
   db: PoolClient,
+  cfg: Config,
   a: Actor,
   provider: string,
   subject: string,
 ): Promise<void> {
   recentAuth(a);
+  await checkReenrollment(db, cfg, provider, subject);
   const existing = await one<{ user_id: string }>(
     db,
     "SELECT user_id FROM identities WHERE provider=$1 AND subject=$2",

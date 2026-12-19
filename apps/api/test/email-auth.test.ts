@@ -137,6 +137,22 @@ test("이메일 인증·비밀번호·명시 연결·철회·탈퇴 경계 (독�
       assert.equal((await guest.call("/auth/email/complete",{purpose:"reset",token,password:next})).status,400);
       await signup(address);await leaving.ok("/auth/email/login",{email:address,password:pass});assert.notEqual((await leaving.me()).id,original.id);
     });
+    await t.test("정지 중 탈퇴한 이메일은 인증 전에는 제한을 노출하지 않고 가입 완료 시 거절한다",async()=>{
+      const address="limited@example.test", leaving=new Client(base), operator=new Client(base);
+      await signup(address);
+      await leaving.ok("/auth/email/login",{email:address,password:pass});
+      const original=await leaving.me();
+      await operator.ok("/test/login",{subject:"owner",provider:"google",ageConfirmed:true});
+      await operator.me();
+      await operator.ok("/operator/users/"+original.id+"/availability",{status:"suspended",reason:"재가입 제한 시험"},"PUT");
+      const receipt=await leaving.ok("/me/withdrawal/prepare");
+      await leaving.ok("/me/withdrawal",{confirmed:true,receiptId:receipt.receiptId});
+      await guest.ok("/auth/email/signup",{email:address.toUpperCase(),ageConfirmed:true});
+      const token=await mail(address,"signup");
+      const denied=await guest.call("/auth/email/complete",{purpose:"signup",token,password:pass});
+      assert.equal(denied.status,403);
+      assert.equal(denied.data.code,"REENROLLMENT_RESTRICTED");
+    });
     await t.test("실패해도 제한 횟수가 누적되고 개발 메일함은 다른 origin에서 읽지 못함",async()=>{
       for(let n=0;n<12;n++) assert.equal((await guest.call("/auth/email/login",{email:"rate@example.test",password:pass})).status,401);
       assert.equal((await guest.call("/auth/email/login",{email:"rate@example.test",password:pass})).status,429);

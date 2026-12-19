@@ -86,6 +86,7 @@ import {
   type OAuthState,
   type Actor,
 } from "./auth.js";
+import { checkReenrollment, limitSuspendedIdentities } from "./reenrollment.js";
 import {
   type AppRow,
   store,
@@ -586,6 +587,7 @@ export class Platform {
         const data = testLoginSchema.parse(body);
         const id = await resolveIdentity(
           db,
+          this.cfg,
           data.provider,
           `trial:${data.subject}`,
           data.ageConfirmed,
@@ -759,7 +761,7 @@ export class Platform {
             "OAUTH_SESSION_CHANGED",
           );
           if (entry.intent === "link")
-            await linkIdentity(db, a, provider, subject);
+            await linkIdentity(db, this.cfg, a, provider, subject);
           else {
             const identity = await one(
               db,
@@ -797,6 +799,7 @@ export class Platform {
           [provider, subject],
         );
         if (!identity || identity.status === "withdrawn") {
+          await checkReenrollment(db, this.cfg, provider, subject);
           const email = await checkAccountEmail(db, await verifiedEmail());
           const proof = secret();
           await db.query(
@@ -857,6 +860,7 @@ export class Platform {
           .parse(body);
         const id = await resolveIdentity(
           db,
+          this.cfg,
           proof.provider,
           proof.subject,
           true,
@@ -1084,7 +1088,7 @@ export class Platform {
         })
         .strict()
         .parse(body);
-      await linkIdentity(db, a, data.provider, `trial:${data.subject}`);
+      await linkIdentity(db, this.cfg, a, data.provider, `trial:${data.subject}`);
       return { ok: true };
     }
     if (
@@ -2088,6 +2092,7 @@ export class Platform {
           ...result,
         });
       }
+      if (member.status === "suspended") await limitSuspendedIdentities(db, this.cfg, a.id);
       await db.query("UPDATE users SET status='withdrawn' WHERE id=$1", [a.id]);
       await db.query("DELETE FROM email_credentials WHERE user_id=$1", [a.id]);
       await revokePendingIdentityProofs(db,a.id);

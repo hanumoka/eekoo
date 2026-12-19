@@ -101,11 +101,9 @@ export function GameUpload({
         {game?.studioName && <p>스튜디오 <strong>{game.studioName}</strong> 명의입니다. 이전 버전은 그대로 유지합니다.</p>}
         <p>올려도 바로 공개되지 않습니다. 내 게임에서 먼저 플레이해 보고 「이 버전 공개」를 누르세요. 버전 번호는 서버가 1, 2, 3… 순서로 붙입니다.</p>
       </div>
-      {/* DEC-0266 4: the first release takes no games that use realtime connections. The run CSP
-          blocks WebSocket only; WebRTC, WebTransport and EventSource are not blocked by the browser
-          (realtime-block check), so the wording promises no more than that. */}
       <p className="notice" role="note" aria-label="실시간 연결 안내">
-        지금은 WebSocket 같은 실시간 연결을 쓰는 게임을 받지 않습니다. 등록한 외부 서버 주소라도 일반 요청(fetch)만 지원하며, WebSocket 연결은 열리지 않습니다.
+        등록한 외부 서버에는 일반 요청(fetch)만 보내세요. WebSocket 같은 실시간 연결을 쓰는 게임을 받지 않습니다.{" "}
+        EventSource, WebTransport, WebRTC는 브라우저에서 차단되지 않을 수 있지만 사용이 금지됩니다. 위반이 확인되면 운영자가 게임을 중지합니다.
       </p>
       <form className="upload-form" onSubmit={e => {
         e.preventDefault();

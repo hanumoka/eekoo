@@ -10,6 +10,11 @@ CREATE TABLE IF NOT EXISTS web_sessions (
  hash text PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id), csrf text NOT NULL, expires_at timestamptz NOT NULL,
  reauth_at timestamptz NOT NULL DEFAULT now(), reauth_provider text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS reenrollment_limits (
+  fingerprint text PRIMARY KEY,
+  expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS reenrollment_expiry ON reenrollment_limits(expires_at);
 CREATE TABLE IF NOT EXISTS oauth_states (
  hash text PRIMARY KEY, provider text NOT NULL, intent text NOT NULL, user_id uuid REFERENCES users(id), session_hash text,
  verifier text NOT NULL, expires_at timestamptz NOT NULL
@@ -461,6 +466,15 @@ CREATE TABLE IF NOT EXISTS project_pages (
   PRIMARY KEY(project_id, section),
   CHECK (NOT published OR length(trim(content))>0)
 );
+ALTER TABLE project_pages ADD COLUMN IF NOT EXISTS first_published_at timestamptz;
+-- Preserve the earliest known publication even for an introduction currently hidden.
+UPDATE project_pages page SET first_published_at=history.first_time
+FROM (SELECT target_id,min(created_at) AS first_time FROM audit_events
+      WHERE action='project.page.saved' AND detail @> '{"section":"intro","published":true}'
+      GROUP BY target_id) history
+WHERE page.section='intro' AND page.first_published_at IS NULL AND page.project_id::text=history.target_id;
+UPDATE project_pages page SET first_published_at=p.created_at FROM projects p
+WHERE page.section='intro' AND page.published AND page.first_published_at IS NULL AND p.id=page.project_id;
 -- Existing introductions stay link-free. A stored address is private until explicitly selected.
 ALTER TABLE project_pages ADD COLUMN IF NOT EXISTS external_url text
   CHECK (external_url IS NULL OR (section='intro' AND external_url LIKE 'https://%' AND length(external_url)<=2048));
@@ -590,6 +604,11 @@ CREATE TABLE IF NOT EXISTS recruitment_roles (
   revision integer NOT NULL DEFAULT 1
 );
 CREATE UNIQUE INDEX IF NOT EXISTS recruitment_role_name ON recruitment_roles(lower(name));
+-- Only initialize an empty catalog. Operators can rename and retire roles.
+INSERT INTO recruitment_roles(id,name)
+SELECT gen_random_uuid(), label FROM (VALUES ('기획'),('개발'),('UI/UX 디자인'),
+  ('그래픽·애니메이션'),('음악·음향'),('글·번역'),('테스트')) AS initial(label)
+WHERE NOT EXISTS (SELECT 1 FROM recruitment_roles);
 CREATE TABLE IF NOT EXISTS project_recruitment_roles (
   project_id uuid NOT NULL,
   section text NOT NULL DEFAULT 'recruit' CHECK (section='recruit'),

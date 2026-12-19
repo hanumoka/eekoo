@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import {
-  newProjectSchema, projectApplicationSchema, projectPageSchema, projectSections,
+  maxRecruitmentRoles, newProjectSchema, projectApplicationSchema, projectPageSchema, projectSections,
   type MyProjects, type ProjectAccess, type ProjectDetail, type ProjectPage, type ProjectPublication,
   type ProjectSection, type ProjectSummary, type ProjectGame, type ProjectGameLink, type ProjectSearchItem, type PublicStudio,
 } from "@zm/platform-contracts";
@@ -126,6 +126,7 @@ async function savePage(db: PoolClient, userId: string, id: string, section: Pro
   // An omitted field from an older editor keeps the stored link. An explicit null removes it.
   const saved = await one<ProjectPage>(db,
     `UPDATE project_pages SET content=$3, published=$4, revision=revision+1,
+       first_published_at=CASE WHEN section='intro' AND $4 THEN coalesce(first_published_at,clock_timestamp()) ELSE first_published_at END,
        external_url=CASE WHEN $6 THEN $7 ELSE external_url END,
        link_published=CASE WHEN $6 THEN $8 ELSE link_published END
      WHERE project_id=$1 AND section=$2 AND revision=$5 RETURNING ${editorFields}`,
@@ -136,6 +137,8 @@ async function savePage(db: PoolClient, userId: string, id: string, section: Pro
     // Omitting roleIds in an older client must not silently remove existing links.
     if (input.roleIds) await setRoles(db, id, input.roleIds);
     saved.roleIds = input.roleIds ?? (await editorRoles(db, id)).roleIds;
+    ensure(saved.roleIds.length <= maxRecruitmentRoles, 400, "TOO_MANY_ROLES",
+      `역할을 ${maxRecruitmentRoles}개 이하로 줄여 주세요.`);
   }
   await audit(db, userId, "project.page.saved", id, { section, published: input.published });
   return saved;
@@ -177,7 +180,8 @@ export async function searchProjects(db: PoolClient, section: ProjectSection, q:
        AND page.section=$1 AND ($2='' OR strpos(lower(page.content),lower($2))>0
          OR (page.section='intro' AND strpos(lower(p.name),lower($2))>0))
        ${roleFilter}
-     ORDER BY p.created_at DESC,p.id LIMIT 200`,
+     ORDER BY CASE WHEN page.section='intro' AND p.kind IN ('web','tool')
+                   THEN coalesce(page.first_published_at,p.created_at) ELSE p.created_at END DESC,p.id LIMIT 200`,
     [section, q.trim().slice(0, 100), roleId ?? null]);
   return results.rows;
 }

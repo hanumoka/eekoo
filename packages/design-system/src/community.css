@@ -224,6 +224,13 @@
   color: var(--muted);
   margin-right: 0.6rem;
 }
+.game-upload > .notice[role="note"] {
+  color: var(--z-text);
+  background: var(--z-panel);
+  max-width: 740px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 .upload-form {
   max-width: 740px;
   background: var(--paper);

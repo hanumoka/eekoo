@@ -138,8 +138,9 @@ try {
   await owner.getByRole('heading', { name: '새 게임 올리기' }).waitFor();
   const notice = owner.getByRole('note', { name: '실시간 연결 안내' });
   assert.match(await notice.innerText(), /WebSocket 같은 실시간 연결을 쓰는 게임을 받지 않습니다/);
+  assert.match(await notice.innerText(), /EventSource.*WebTransport.*WebRTC.*운영자가 게임을 중지/);
   await owner.screenshot({ path: join(output, 'register-notice.png'), fullPage: true });
-  pass('게임 등록 화면에 실시간 연결을 쓰는 게임을 받지 않는다는 안내가 보임 (DEC-0266 4)');
+  pass('게임 등록 화면에서 일반 요청만 허용하고 일괄 차단의 한계와 위반 시 중지를 안내함');
 
   step = 'owner:upload';
   await owner.getByLabel('게임 이름', { exact: true }).fill(name);

@@ -15,6 +15,7 @@ async function fileHash(file: string): Promise<string> {
 
 export async function workOnce(db: Database, cfg: Config): Promise<boolean> {
   const job = await db.transaction(async (tx) => {
+    await tx.query("DELETE FROM reenrollment_limits WHERE expires_at<=now()");
     await tx.query(
       "UPDATE versions SET validation_status='failed',validation_error='검사 작업 재시도 횟수 초과' WHERE id IN(SELECT version_id FROM bundle_jobs WHERE status='running' AND lease_until<now() AND attempts>=3)",
     );

@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import type { Config } from "./config.js";
+import { checkReenrollment } from "./reenrollment.js";
 import { Database, one, audit } from "./db.js";
 import { accountEmail as address, actor, checkAccountEmail, issueSession, recentAuth, resolveIdentity, revokePendingIdentityProofs, type Actor } from "./auth.js";
 import { ensure, hash, secret, cookie } from "./common.js";
@@ -105,6 +106,7 @@ export class EmailAuth {
             ensure(!identity || identity.status==="withdrawn",409,"IDENTITY_IN_USE","이미 다른 계정에 연결된 이메일입니다. 자동으로 합치지 않습니다.");
             if (identity) await db.query("DELETE FROM identities WHERE provider='email' AND subject=$1",[entry.email]);
             if(entry.purpose==="link") {
+              await checkReenrollment(db, this.cfg, "email", entry.email);
               const a = await actor(db,req);recentAuth(a);
               ensure(a.id===entry.user_id && a.sessionHash===entry.source_session,403,"EMAIL_LINK_SESSION_CHANGED","연결을 요청한 계정과 브라우저에서 다시 인증해 주세요.");
               ensure(!await one(db,"SELECT 1 FROM identities WHERE user_id=$1 AND provider='email'",[a.id]),409,"PROVIDER_ALREADY_LINKED");
@@ -112,7 +114,7 @@ export class EmailAuth {
               const email = await checkAccountEmail(db, entry.email, userId);
               await db.query("UPDATE users SET account_email=$1 WHERE id=$2", [email,userId]);
               await db.query("INSERT INTO identities(provider,subject,user_id) VALUES('email',$1,$2)",[entry.email,userId]);
-            } else userId = await resolveIdentity(db,"email",entry.email,true,entry.email);
+            } else userId = await resolveIdentity(db,this.cfg,"email",entry.email,true,entry.email);
             await db.query("INSERT INTO email_credentials(user_id,password_hash) VALUES($1,$2)",[userId,passwordHash]);
             await audit(db,userId,entry.purpose==="link" ? "identity.linked" : "email.verified",userId,{provider:"email"});
           }

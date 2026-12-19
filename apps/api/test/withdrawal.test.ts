@@ -122,6 +122,7 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
     });
     await t.test('정지된 회원도 제한된 경로로 탈퇴하고 게임이 삭제됨·탈퇴는 정지 해제가 아님 (DEC-0272 7)',async()=>{
       const bobUser=await bob.ok<UserView>('/me');const own=await game(bob,'정지 회원 게임',true,'밥');
+      await bob.ok('/test/link','POST',{provider:'github',subject:'bob'});
       assert.equal((await guest.call(`/games/${own.id}`)).status,200);
       await owner.ok(`/operator/users/${bobUser.id}/availability`,'PUT',{status:'suspended',reason:'탈퇴 시험 정지'});
       // DEC-0271 4: suspension leaves the game public; only the withdrawal deletes it.
@@ -140,6 +141,24 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.equal((await db.pool.query<{status:string}>('SELECT status FROM users WHERE id=$1',[bobUser.id])).rows[0]!.status,'withdrawn');
       const action=(await db.pool.query<{detail:{previousStatus:string;deletedGames:number}}>("SELECT detail FROM audit_events WHERE action='user.withdrawn' AND actor_id=$1",[bobUser.id])).rows[0]!.detail;
       assert.deepEqual(action,{previousStatus:'suspended',deletedGames:1});
+      const limits = await db.pool.query(`SELECT expires_at = a.created_at + interval '2160 hours' AS exact
+        FROM reenrollment_limits CROSS JOIN audit_events a
+        WHERE a.action='user.withdrawn' AND a.actor_id=$1`,[bobUser.id]);
+      assert.deepEqual(limits.rows,[{exact:true},{exact:true}]);
+      const enrollment = (provider:string) => new Client(base).call('/test/login','POST',{subject:'bob',provider,ageConfirmed:true});
+      assert.equal((await enrollment('google')).data.code,'REENROLLMENT_RESTRICTED');
+      while(await workOnce(db,cfg)){/* Remove live profile and identifiers. */}
+      assert.equal((await db.pool.query('SELECT 1 FROM identities WHERE user_id=$1',[bobUser.id])).rowCount,0);
+      for(const provider of ['google','github']) {
+        const result = await enrollment(provider);
+        assert.equal(result.status,403);
+        assert.equal(result.data.code,'REENROLLMENT_RESTRICTED');
+      }
+      assert.equal((await owner.call('/test/link','POST',{provider:'github',subject:'bob'})).data.code,'REENROLLMENT_RESTRICTED');
+      await db.pool.query('UPDATE reenrollment_limits SET expires_at=now()');
+      assert.equal((await enrollment('google')).status,200);
+      await workOnce(db,cfg);
+      assert.equal((await db.pool.query('SELECT 1 FROM reenrollment_limits')).rowCount,0);
     });
     await t.test('운영자는 운영자 역할을 정리하기 전에는 탈퇴하지 않음',async()=>{
       const refused=await withdraw(owner);assert.equal(refused.result.status,409);assert.equal(refused.result.data.code,'OPERATOR_TRANSFER_REQUIRED');
@@ -212,6 +231,8 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
     });
     await t.test('공통 역할은 운영자가 관리하고 공개 모집 글에서만 설명과 함께 검색한다', async () => {
       const admin = '/operator/recruitment-roles';
+      const initial = await guest.ok<ManagedRole[]>('/recruitment-roles');
+      assert.deepEqual(initial.map(r => r.name).sort(), ['기획','개발','UI/UX 디자인','그래픽·애니메이션','음악·음향','글·번역','테스트'].sort());
       assert.equal((await guest.call(admin)).status, 401);
       assert.equal((await alice.call(admin, 'POST', { name: '음향' })).status, 403);
       for (const name of ['  ', '가'.repeat(33), '음\n향'])
@@ -235,6 +256,8 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.equal((await owner.call('/me/projects/' + door.id + '/intro', 'PUT', roles)).status, 400);
       assert.equal((await owner.call(path(door.id), 'PUT', { ...ad, roleIds: [art.id, art.id] })).status, 400);
       assert.equal((await owner.call(path(door.id), 'PUT', { ...ad, roleIds: [randomUUID()] })).status, 409);
+      const three = initial.slice(0,3).map(r => r.id);
+      assert.equal((await owner.call(path(calendar.id), 'PUT', { ...ad, roleIds: [...three, sound.id] })).status, 400);
       await owner.ok(path(door.id), 'PUT', roles);
       await owner.ok(path(garden.id), 'PUT', { ...ad, content: '배경 음악 작곡', roleIds: [sound.id] });
       await owner.ok(path(calendar.id), 'PUT', { ...ad, content: '이용 안내를 수어 영상으로 만들기' });
@@ -249,7 +272,9 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.equal((await owner.call(endpoint, 'PUT', rename)).status, 409);
       assert.deepEqual((await search(sound.id, '음악'))[0]?.roles, [{ id: sound.id, name: '소리' }]);
       await owner.ok(endpoint, 'PUT', { ...rename, active: false, revision: 2 });
-      assert.deepEqual(await guest.ok('/recruitment-roles'), [{ id: art.id, name: '그림' }]);
+      await db.migrate();
+      const visible = await guest.ok<ManagedRole[]>('/recruitment-roles');
+      assert.deepEqual(visible.filter(r => !initial.some(i => i.id === r.id)), [{ id: art.id, name: '그림' }]);
       assert.deepEqual(await search(sound.id), []);
       assert.deepEqual((await guest.ok('/projects/' + door.id + '/recruit')).roles, [{ id: art.id, name: '그림' }]);
       assert.equal((await search('', '효과음')).length, 1);
@@ -261,6 +286,8 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.deepEqual((await search(sound.id)).map(p => p.id), [door.id]);
       await owner.ok(path(door.id), 'PUT', { ...ad, revision: 2, published: false });
       assert.deepEqual(await search(sound.id), []);
+      await owner.ok(path(calendar.id), 'PUT', { ...ad, revision: 1, roleIds: three });
+      for (const id of three) assert.deepEqual((await search(id)).map(p => p.id), [calendar.id]);
     });
     await t.test('지원별 대화는 지원자와 현재 모집자만 읽고 답한다. 지원자가 탈퇴하면 함께 지운다', async () => {
       const applicant = new Client(base);

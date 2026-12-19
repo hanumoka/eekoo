@@ -39,7 +39,17 @@ try {
     await author.getByRole('heading', { name, exact: true }).waitFor();
     await author.getByRole('button', { name: /^모집 글/ }).click();
     await author.locator('#recruit').fill(text);
-    if (role) await check(author, role).check();
+    if (role) {
+      await check(author, role).check();
+      if (name === '비밀의 방') {
+        await check(author, '기획').check();
+        await check(author, '개발').check();
+        assert.ok(await check(author, '테스트').isDisabled());
+        await check(author, '기획').uncheck();
+        assert.ok(await check(author, '테스트').isEnabled());
+        await check(author, '테스트').check();
+      }
+    }
     await check(author, '모집 글 공개').check();
     await button(author, '모집 글 저장').click();
     await link(author, '모집 글 보기').waitFor();
@@ -55,6 +65,11 @@ try {
   const filter = guest.getByRole('combobox', { name: '공통 역할' });
   const input = guest.getByRole('searchbox');
   const list = guest.getByRole('list', { name: '모집 중인 글' });
+  for (const label of ['개발', '테스트']) {
+    await filter.selectOption({ label });
+    await guest.getByText('모집 중인 글 1건', { exact: true }).waitFor();
+    await list.getByText('비밀의 방').waitFor();
+  }
   await filter.selectOption({ label: '음향' });
   await guest.getByText('모집 중인 글 2건', { exact: true }).waitFor();
   const both = guest.url();
