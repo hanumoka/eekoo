@@ -152,7 +152,7 @@ export function Publication({ page, kind, access, fallback, busy, run, readerId,
   const [message, setMessage] = useState("");
   const parsed = projectApplicationSchema.safeParse({ message, revision: page.revision });
   return <article className="pr pr-public">
-    <p>{kind} · {page.studioName ?? "개인 프로젝트"}{page.ended && " · 활동 종료"}</p>
+    <p>{kind} · {page.studioName ?? "개인 프로젝트"}{page.ended && " · 팀 활동 종료"}</p>
     <h1>{page.name}</h1>
     {page.section === "intro" && <Subscribe projectId={page.id} userId={readerId} revision={revision} busy={busy} run={run} />}
     <section className="pr-panel">

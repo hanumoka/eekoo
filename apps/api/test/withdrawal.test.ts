@@ -954,6 +954,33 @@ test('탈퇴하면 그 회원의 게임을 모두 바로 삭제한다 (DEC-0272,
       assert.equal(items[0]?.result, '두 개의 열쇠');
     });
 
+    await t.test('게임 프로젝트를 전환해도 개인 원작의 버전·주소·관리자는 바뀌지 않는다', async () => {
+      const studio = await alice.ok<StudioView>('/me/studios','POST',{name:'별밤',requestId:randomUUID()});
+      const project = await owner.ok<ProjectSummary>('/me/projects','POST',
+        { owner:'personal', name:'달빛 작업실', kind:'game', requestId:randomUUID() });
+      const original = await game(owner,'달빛의 길',true);
+      const p='/me/projects/'+project.id, x=p+'/transfer', people='/me/studios/'+studio.id+'/people';
+      const ask=()=>owner.ok<{id:string}>(x,'POST',{action:'request',studioId:studio.id,name:studio.name});
+      const reply=(id:string,accept=true)=>({action:'transfer',id,accept});
+      const before=await guest.ok('/games/'+original.id);
+      const stale=await ask();
+      await owner.ok(p+'/game','PUT',{gameId:original.id,revision:0});
+      assert.equal((await alice.call(people,'POST',reply(stale.id))).status,409);
+      await alice.ok(people,'POST',reply(stale.id,false));
+      const games=()=>alice.ok<unknown[]>('/developer/apps');
+      const previous=await games();
+      await alice.ok(people,'POST',reply((await ask()).id));
+      assert.deepEqual(await games(),previous);
+      assert.deepEqual(await guest.ok('/games/'+original.id),before);
+      const versions='/developer/apps/'+original.id+'/versions';
+      assert.equal((await alice.call(versions)).status,403);
+      assert.deepEqual((await owner.ok<{id:string}[]>(versions)).map(v=>v.id),[original.version]);
+      assert.equal((await alice.ok<ProjectDetail>(p)).gameLink,undefined);
+      assert.equal((await owner.ok<ProjectDetail>(p)).canManage,false);
+      await alice.ok(people,'POST',{action:'end',revision:studio.revision,name:studio.name});
+      assert.deepEqual(await guest.ok('/games/'+original.id),before);
+    });
+
     await t.test('웹 서비스 주소는 공개를 선택한 소개에서만 보인다. 모집 글과 검색은 주소를 반환하지 않는다', async () => {
       const project = await owner.ok<ProjectSummary>('/me/projects', 'POST',
         { owner: 'personal', name: '여럿이 고르는 날짜', kind: 'web', requestId: randomUUID() });

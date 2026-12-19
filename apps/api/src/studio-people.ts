@@ -4,8 +4,10 @@ import type { StudioPeople, StudioView } from "@zm/platform-contracts";
 import { ensure, idSchema } from "./common.js";
 import { audit, one } from "./db.js";
 import { endStudio } from "./studios.js";
+import { incomingTransfers, replyToTransfer } from "./project-transfer.js";
 
 const request = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("transfer"), id: idSchema, accept: z.boolean() }).strict(),
   z.object({ action: z.literal("invite"), address: idSchema }).strict(),
   z.object({ action: z.literal("cancel"), id: idSchema }).strict(),
   z.object({ action: z.literal("nominate"), member: idSchema }).strict(),
@@ -28,7 +30,8 @@ async function roster(db: PoolClient, userId: string, id: string, admin: boolean
     JOIN studio_members m ON m.id=h.sender_id AND m.role='admin' AND m.studio_id=h.studio_id
     JOIN studio_members b ON b.id=h.successor_id AND b.studio_id=h.studio_id
     WHERE h.studio_id=$1 AND $2 IN (m.user_id,b.user_id)`,[id,userId]);
-  return { userId, members, invitations, succession: succession ?? null };
+  return { userId, members, invitations, succession: succession ?? null,
+    transfers: admin ? await incomingTransfers(db, id) : [] };
 }
 
 // A contact only addresses one invitation. It grants neither membership nor a directory lookup.
@@ -93,6 +96,8 @@ export async function studioActions(db: PoolClient, userId: string, method: stri
   }
   ensure(admin,403,"STUDIO_ADMIN_REQUIRED","현재 스튜디오 관리자만 변경할 수 있습니다.");
   switch (input.action) {
+    case "transfer":
+      return replyToTransfer(db, studio, userId, input.id, input.accept);
     case "invite": {
       const target = await one<{ id:string }>(db,`DELETE FROM studio_contacts c USING users u
         WHERE c.address=$1 AND u.id=c.user_id AND u.status='active'

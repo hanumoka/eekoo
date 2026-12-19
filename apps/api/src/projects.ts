@@ -9,6 +9,7 @@ import {
 import { ensure, hash, idSchema } from "./common.js";
 import { audit, one } from "./db.js";
 import { PUBLIC_GAME_SQL } from "./apps.js";
+import { pendingTransfer, transferRequest } from "./project-transfer.js";
 import { editorRoles, roleFields, roleFilter, setRoles } from "./recruitment-roles.js";
 import { discussion, managerThreads, memberThreads, replyToThread } from "./application-discussions.js";
 import { candidates, propose } from "./project-proposals.js";
@@ -107,6 +108,7 @@ async function detail(db: PoolClient, userId: string, id: string): Promise<Proje
   const feedback = await one<{ count: number }>(db, "SELECT count(*)::int AS count FROM project_feedback WHERE project_id=$1", [id]);
   return { ...own, pages: bySection, roleChoices, applications, proposals, gameLink, feedbackCount: feedback?.count ?? 0,
     admission: project.studio ? await projectAdmission(db, id, userId) : undefined,
+    transfer: !project.studio ? await pendingTransfer(db, id) : undefined,
     pendingRequests: await pendingRequests(db, id) };
 }
 const editorFields = `content,published,revision,
@@ -254,6 +256,8 @@ export async function projectRequest(db: PoolClient, userId: string, method: str
     if (method === "POST") return createProject(db, userId, body);
   } else {
     const id = idSchema.parse(route[0]);
+    if (route[1] === "transfer" && route.length === 2 && method === "POST")
+      return transferRequest(db, id, userId, body);
     if (route[1] === "admission" && route.length === 2 && (method === "PUT" || method === "POST"))
       return manageAdmission(db, id, userId, method, body);
     if (route[1] === "invitations" && route.length === 3 && method === "POST")
@@ -327,6 +331,7 @@ export async function withdrawFromProjects(db: PoolClient, userId: string, expec
   await db.query("DELETE FROM project_participants WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_join_requests WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_invitations WHERE user_id=$1", [userId]);
+  await db.query("DELETE FROM project_transfers WHERE project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_auto_exclusions WHERE user_id=$1", [userId]);
   await db.query("DELETE FROM project_subscriptions WHERE user_id=$1 OR project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);
   await db.query("DELETE FROM project_news WHERE project_id IN (SELECT id FROM projects WHERE owner_id=$1)", [userId]);

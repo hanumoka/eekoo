@@ -140,7 +140,7 @@ function Matches({ projects, games, section, q, filtered, clear }: Results & {
           return <li key={item.id}>
             <Link to={paths.publication(item.id, section)}>
               <span className="discover-meta"><Icon size={19} aria-hidden="true" />{kinds[item.kind]}
-                {item.studioName && ` · ${item.studioName}`}{item.ended && " · 활동 종료"}
+                {item.studioName && ` · ${item.studioName}`}{item.ended && " · 팀 활동 종료"}
                 {item.game && <b>플레이 가능</b>}
                 {item.hasExternalLink && <b>외부 링크</b>}
               </span>

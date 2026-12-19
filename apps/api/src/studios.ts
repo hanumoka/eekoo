@@ -92,6 +92,7 @@ export async function studioEffects(db: PoolClient, userId: string): Promise<Stu
 export async function endStudio(db: PoolClient, userId: string, studioId: string) {
   await db.query("UPDATE studios SET ended_at=now(),revision=revision+1 WHERE id=$1", [studioId]);
   await db.query("DELETE FROM studio_invitations WHERE studio_id=$1",[studioId]);
+  await db.query("DELETE FROM project_transfers WHERE studio_id=$1",[studioId]);
   await db.query(`UPDATE project_invitations i SET status='closed',closed_at=now(),close_reason='studio_ended'
     FROM projects p WHERE p.studio_id=$1 AND i.project_id=p.id AND i.status='pending'`, [studioId]);
   await db.query(`UPDATE project_join_requests r SET status='closed',closed_at=now(),close_reason='studio_ended'

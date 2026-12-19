@@ -90,6 +90,15 @@ export function PeoplePanel({ team, userId, revision, busy, run, refresh }: Cont
           : transfer.successor===m.id && <button disabled={busy} onClick={()=>send({action:"revoke",id:transfer.id},"지명을 취소했습니다.")}>지명 취소</button>)}
       </div>)}
       {admin && <>
+        {data.transfers.map(t => <div key={t.id} className="sp-entry">
+          <strong>{t.name} 운영 요청</strong>
+          <p>{t.owner ?? "활동명 미설정"} · 참여 {t.participants}명 · {t.project.slice(0,8)}</p>
+          <p>수락하면 이 팀이 기존 프로젝트를 운영합니다. 구성원은 자유롭게 참여하고 새 외부 참여는 닫아 둡니다. 기존 참여자는 유지합니다.</p>
+          <div className="sp-buttons">
+            <button disabled={busy} onClick={()=>send({action:"transfer",id:t.id,accept:true},"프로젝트 운영을 맡았습니다.")}>운영 수락</button>
+            <button disabled={busy} onClick={()=>send({action:"transfer",id:t.id,accept:false},"운영 요청을 거절했습니다.")}>운영 거절</button>
+          </div>
+        </div>)}
         <form onSubmit={e=>{e.preventDefault();send({action:"invite",address:contact.trim()},"스튜디오 초대를 보냈습니다.");}}>
           <label>동료의 초대 번호<input required value={contact} disabled={busy} placeholder="동료가 프로필에서 만든 번호"
             onChange={e=>setContact(e.target.value)} maxLength={60} /></label>
@@ -99,6 +108,9 @@ export function PeoplePanel({ team, userId, revision, busy, run, refresh }: Cont
           <div>{i.name??"활동명 미설정"}<small>수락 대기 · {i.id.slice(0,8)}</small></div>
           <button disabled={busy} onClick={()=>send({action:"cancel",id:i.id},"초대를 취소했습니다.")}>초대 취소</button>
         </div>)}
+        <label>프로젝트 운영 요청용 스튜디오 번호
+          <input readOnly value={team.id} onFocus={e=>e.target.select()} />
+        </label>
       </>}
       <div className="sp-buttons">
         <button disabled={busy} onClick={refresh}>구성원 새로고침</button>

@@ -28,6 +28,7 @@ API는 `/v1`, JSON을 반환한다. 오류는 `{code,message}`와 HTTP 400/401/4
 | 스튜디오 개설 옵션 | `memberMode` 기본값은 `free`다. `automatic`은 현재 구성원과 새로 가입하는 구성원을 참여자로 등록한다. `external`은 기본 `{allowed:false}`, 허용 시 `{allowed:true,mode}`다. 내외부 모두 `free`, `approval`, `invite`가 가능하다. |
 | PUT, POST /me/projects/:id/admission | 관리자가 최신 `revision`으로 참여 조건을 바꾸거나(PUT), 목록에 있는 `id`와 `action`으로 초대·취소·해제·복귀(`invite`, `cancel`, `remove`, `restore`)를 요청한다(POST). |
 | POST /me/projects/:id/invitations/:inviteId | 내 활동의 `invitations`에서 받은 초대에 `{accept}`로 답한다. 처리 시 수신자와 현재 참여 조건을 다시 확인한다. |
+| POST /me/projects/:id/transfer | 개인 운영자가 `{action:"request",studioId,name}`으로 운영을 요청하거나 `{action:"cancel",id}`로 취소한다. 현재 관리자가 `/me/studios/:id/people`에서 `transfers`를 확인하고 `{action:"transfer",id,accept}`로 한 번만 처리한다. 전환 시 프로젝트와 참여자 번호는 유지하고 소개와 모집 글의 수정 번호를 올린다. |
 | GET /me/projects/activity | [내 활동](platform-trial.md#동료에게-작업을-맡기고-내-활동에서-이어가기)에서 참여 프로젝트, 담당 작업, 보낸 지원(`sentApplications`), 받은 제안(`receivedProposals`)을 구분한다. 담당 작업은 최근에 바뀐 순으로 반환한다. 참여가 끝나면 그 프로젝트의 작업은 제외한다. |
 | GET, PUT /me/collaboration | [새 협업 제안 받기](platform-trial.md#팀이-먼저-협업을-제안하기)는 처음에 꺼져 있다. 본인이 `{enabled,work,revision}`으로 저장한다. 맡고 싶은 일은 선택 사항이며 100자까지 쓴다. 수정 번호가 오래됐다면 409다. 프로필 기여 선택과 공유 링크에는 영향이 없다. |
 | GET /me/projects/:id/candidates | 개인 운영자와 현재 스튜디오 관리자가 `q`로 활동명과 맡고 싶은 일을 검색한다. 제안을 받기로 한 회원의 활동명, 맡고 싶은 일, 회원 프로필 번호와 제안용 번호를 최대 20명씩 준다. 다음 목록은 `before`로 조회한다. 이미 참여하거나 제안을 받은 사람과 관리자는 제외한다. 외부 참여를 닫으면 해당 스튜디오 구성원만 보인다. |

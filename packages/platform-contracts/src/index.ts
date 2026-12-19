@@ -216,6 +216,7 @@ export interface MyStudios {
   invitations?: { id: string; studioId: string; name: string }[];
 }
 export interface StudioPeople {
+  transfers: { id: string; project: string; name: string; owner: string | null; participants: number }[];
   userId: string;
   members: { id: string; name: string|null; role: StudioView["role"]; self: boolean }[];
   invitations: { id: string; name: string|null }[];

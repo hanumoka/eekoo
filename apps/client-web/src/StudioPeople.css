@@ -11,6 +11,7 @@
 .profile-studios .sp-team { padding: 0 0 9px; }
 .sp-buttons, .sp-details form { margin-block: 14px; }
 .sp-details label { display: block; font-weight: 600; }
+.sp-team .sp-entry { overflow-wrap: anywhere; word-break: keep-all; }
 .is-profile .profile-studios .sp-details input:not([type="checkbox"]) { display: block; width: 100%; min-width: 0; margin-block: 8px 12px; min-height: 44px;
   color: var(--z-text); border-color: var(--z-dim); background: var(--z-base); }
 .is-profile .profile-studios .sp-details input::placeholder { color: var(--z-dim); }

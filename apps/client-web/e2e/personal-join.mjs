@@ -1,6 +1,7 @@
 // Run only through scripts/platform-web-check.mjs. Every browser has its own session.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { continueAsStudio } from './studio-transfer.mjs';
 
 const origin = process.env.ZM_WEB_URL;
 assert.equal(origin, 'http://localhost:14600');
@@ -29,6 +30,7 @@ async function checkScreen(page, file) {
 try {
   const maker = await login('alice', '/my/projects/new');
   await maker.getByLabel('프로젝트 이름').fill('산책길 지도');
+  await maker.getByLabel('프로젝트 종류').selectOption('web');
   await button(maker, '프로젝트 만들기').click();
   await maker.getByRole('button', { name: /^모집 글/ }).click();
   const project = new URL(maker.url()).pathname;
@@ -84,10 +86,11 @@ try {
   await member.getByRole('button', { name: '완료', exact: true, pressed: true }).waitFor();
   await maker.reload();
   await reply(maker).waitFor();
+  await continueAsStudio({ maker, member, project, detail, task, button, check, link });
   assert.deepEqual(errors, []);
   process.stdout.write('PASS 개인 프로젝트에 별도 신청 후 승인, 동료의 작업 확인과 답장, 완료\n');
 } catch (error) {
-  process.stdout.write('개인 프로젝트 시험 실패 위치 ' + error.stack?.match(/personal-join\.mjs:(\d+:\d+)/)?.[1] + '\n');
+  process.stdout.write('개인 프로젝트 시험 실패 위치 ' + error.stack?.match(/(?:personal-join|studio-transfer)\.mjs:\d+:\d+/)?.[0] + '\n');
   throw error;
 } finally {
   await browser.close();

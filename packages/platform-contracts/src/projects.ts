@@ -242,6 +242,7 @@ export interface MyProjects {
 }
 export type ProjectPage = z.infer<typeof projectPageSchema>;
 export interface ProjectDetail extends ProjectSummary {
+  transfer?: { id: string; studio: string };
   admission?: ProjectAdmission;
   userId: string;
   outputs?: ProjectOutput[];

@@ -563,6 +563,14 @@ FOR EACH ROW EXECUTE FUNCTION join_automatic_projects();
 -- An optional existing personal game. Never infer a relationship from names.
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS game_id uuid REFERENCES apps(id) ON DELETE SET NULL;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS game_revision integer NOT NULL DEFAULT 0;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS original_game_id uuid REFERENCES apps(id) ON DELETE SET NULL;
+CREATE TABLE IF NOT EXISTS project_transfers (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE,
+  studio_id uuid NOT NULL REFERENCES studios(id) ON DELETE CASCADE,
+  game_revision integer NOT NULL
+);
+CREATE INDEX IF NOT EXISTS project_transfers_studio ON project_transfers(studio_id);
 CREATE UNIQUE INDEX IF NOT EXISTS projects_game ON projects(game_id) WHERE game_id IS NOT NULL;
 -- Preserve the project affected at the moment of a stop, even if its owner edits the link.
 CREATE TABLE IF NOT EXISTS project_news_stops (

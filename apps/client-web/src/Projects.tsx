@@ -197,6 +197,36 @@ function CreateProject({ studios, busy, run }: Controls & Pick<MyStudios, "studi
   </div>;
 }
 
+function Transfer({ project: p, run, busy }: Controls & { project: ProjectDetail }) {
+  const [number, setNumber] = useState("");
+  const [name, setName] = useState("");
+  const path = `/me/projects/${p.id}/transfer`;
+  return <details className="pr-transfer" open={!!p.transfer}>
+    <summary>스튜디오에 운영 맡기기</summary>
+    {p.transfer ? <>
+      <p><strong>{p.transfer.studio}</strong> 관리자의 수락을 기다리고 있습니다. 수락 전까지는 직접 운영합니다.</p>
+      <button disabled={busy} onClick={() => void run(async () => {
+        await api(path, "POST", { action: "cancel", id: p.transfer!.id });
+      }, "운영 요청을 취소했습니다.")}>운영 요청 취소</button>
+    </> : <form onSubmit={e => {
+      e.preventDefault();
+      void run(async () => {
+        await api(path, "POST", { action: "request", studioId: number.trim(), name: name.trim() });
+        setName(""); setNumber("");
+      }, "스튜디오에 운영을 요청했습니다.");
+    }}>
+      <p>관리자가 수락하면 이 프로젝트의 운영 권한이 넘어갑니다. 참여자와 작업 기록은 남고, 대기 중인 참여 신청은 끝납니다.</p>
+      {p.kind === "game" && <p>개인 게임은 소개에서 분리됩니다. 게임 주소와 소유권은 그대로입니다.</p>}
+      <p>관리자에게 프로필의 ‘구성원과 권한’에 있는 번호와 이름을 받아 주세요.</p>
+      <label>스튜디오 번호<input type="text" required value={number} maxLength={40}
+        onChange={e => setNumber(e.target.value)} /></label>
+      <label>맡길 스튜디오 이름<input type="text" required value={name} maxLength={80}
+        onChange={e => setName(e.target.value)} /></label>
+      <button disabled={busy || !name.trim() || !number.trim()}>운영 요청 보내기</button>
+    </form>}
+  </details>;
+}
+
 function Project({ project: p, ...controls }: Controls & { project: ProjectDetail }) {
   const studio = p.studio;
   return <>
@@ -248,6 +278,7 @@ function Project({ project: p, ...controls }: Controls & { project: ProjectDetai
             <button disabled={controls.busy} onClick={() => void controls.run(async () => {
               await api(`${base}/${p.id}/join`, "POST", {});
             }, "프로젝트에 참여했습니다.")}>참여하기</button>}
+          {!studio && p.canManage && <Transfer project={p} {...controls} />}
         </section>
         {!!p.proposals?.length && <section><h2>보낸 제안 <span>{p.proposals.length}</span></h2>
           {p.proposals.map(a => <ApplicationLink proposal key={a.id} entry={a} projectId={p.id} title={a.name ?? "활동명 미설정"} />)}
