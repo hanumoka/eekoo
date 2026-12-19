@@ -3,6 +3,7 @@
   "include": [
     "src",
     "vite.config.ts",
-    "dev-library.ts"
+    "dev-library.ts",
+    "check-features.ts"
   ]
 }

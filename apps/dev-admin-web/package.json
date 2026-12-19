@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "docs:check": "tsx check-features.ts",
     "sidecar": "tsx dev-sidecar.ts",
     "build": "tsc --noEmit && vite build",
     "type-check": "tsc --noEmit",

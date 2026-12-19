@@ -1,9 +1,19 @@
-# docs — zm-os 프로젝트 문서 허브
+# Eekoo 개발 문서
 
-> 번호 기반 카테고리 구조. 명명 규칙: `.claude/rules/doc-naming.md`
-> 최종 갱신: 2026-05-25
+소유자와 개발·시험 담당자가 현재 기준과 구현 근거를 찾을 때 쓴다. 2026-12-19에 검토했다.
 
-## 세션 진입 (필독)
+## 현재 문서를 찾는 순서
+
+1. 제품의 목적과 현재 범위는 허브 `zm-docs`의 `docs/projects/eekoo/index.md`에서 시작한다. [개발 문서 화면](01-architecture/dev-admin.md)을 실행했다면 [문서 안내](http://localhost:4300/dev-admin/#index)와 [기능별 문서 관리 결정](http://localhost:4300/dev-admin/#history/DEC-0392)을 연다. 이 결정은 문서 작업 브랜치 `eekoo-launch`에 있다.
+2. 사용자가 할 일은 허브의 `requirements.md`에서 찾는다. 권한은 `policies.md`, 영역 간 관계는 `architecture.md`, 전달할 정보는 `contracts.md`에서 확인한다. 제품 방향을 결정한 이유는 허브의 `docs/governance/decisions/`에 있다.
+3. [기능별 구현과 시험](01-architecture/feature-checks.md)에서 선택한 기능의 화면과 시험을 찾는다. [화면 기준](../DESIGN.md), [API 명세](01-architecture/platform-api-trial.md), [구현 결정](02-decisions/index.md)을 함께 본다.
+4. [로컬 실행 방법](01-architecture/platform-trial.md)으로 동작을 재현한다. [사용자 시험](01-architecture/first-release-study.md)과 [관찰 기록지](01-architecture/study-record.md)는 실제 이용을 관찰할 때 쓴다. 확인한 제품 버전과 결과는 허브의 `docs/projects/eekoo/updates/`에 남긴다.
+
+## 이전 문서 목록을 읽을 때
+
+아래는 `zm-os` 시절부터 사용한 분류다. 과거의 제안과 실행 기록을 확인할 때 사용한다. 구현 결정은 각 문서의 상태와 이후 결정을 함께 본다.
+
+### 예전 세션 안내
 - [10-session/quick-ref.md](10-session/quick-ref.md) — 1페이지 컨텍스트 (수치/링크/현재 상태)
 - [10-session/current-phase.md](10-session/current-phase.md) — 현재 Phase 상세
 
@@ -55,7 +65,9 @@
 
 ---
 
-## SSOT 매트릭스
+## 예전 문서 위치 기록
+
+당시 사용하던 파일의 위치다. 현재 제품의 기준은 [위 안내](#현재-문서를-찾는-순서)를 따른다.
 
 | 카테고리 | SSOT 위치 |
 |---------|-----------|

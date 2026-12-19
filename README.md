@@ -86,6 +86,14 @@ eekoo/
 
 ## 문서
 
+- [현재 개발 문서 안내](docs/README.md)에서 사용자 행동과 정책을 확인할 곳을 찾습니다.
+- [기능별 구현과 시험](docs/01-architecture/feature-checks.md)에서 화면, API와 시험을 찾습니다.
+- [첫 출시 사용자 시험](docs/01-architecture/first-release-study.md)에서 자동 검사와 실제 관찰을 구분합니다.
+
+### 이전 브라우저 OS 기획과 구현 기록
+
+아래 기획서·로드맵과 데모 시나리오는 당시의 기록입니다. 현재 제품의 요구사항과 정책은 문서 안내에서 연결한 `zm-docs` 원문을 따릅니다.
+
 - **PRD**: [`docs/04-planning/01-prd.md`](docs/04-planning/01-prd.md)
 - **로드맵**: [`docs/04-planning/02-roadmap.md`](docs/04-planning/02-roadmap.md)
 - **Feature Map**: [`docs/01-architecture/05-feature-map.md`](docs/01-architecture/05-feature-map.md)
